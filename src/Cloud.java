@@ -14,6 +14,12 @@ final class Cloud {
         return id.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
     }
     static JSONObject get(String token,String path)throws Exception{
+        return request(token,path,null);
+    }
+    static boolean refresh(String token,Profile device)throws Exception{
+        return Profile.accepted(request(token,"/"+device.id+"/commands",device.refreshBody()));
+    }
+    private static JSONObject request(String token,String path,String body)throws Exception{
         if(!token.matches("[A-Za-z0-9._~-]{16,2048}"))throw new Failure(401);
         HttpsURLConnection conn=(HttpsURLConnection)new URL("https://api.smartthings.com/v1/devices"+path).openConnection();
         try{
@@ -21,8 +27,16 @@ final class Cloud {
             conn.setConnectTimeout(6000);conn.setReadTimeout(7000);
             conn.setRequestProperty("Authorization","Bearer "+token);
             conn.setRequestProperty("Accept","application/json");
+            conn.setRequestProperty("Cache-Control","no-cache");
+            if(body!=null){
+                byte[] json=body.getBytes("UTF-8");
+                conn.setRequestMethod("POST");conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type","application/json");
+                conn.setFixedLengthStreamingMode(json.length);
+                try(OutputStream stream=conn.getOutputStream()){stream.write(json);}
+            }
             int code=conn.getResponseCode();
-            if(code!=200)throw new Failure(code);
+            if(code!=200&&!(body!=null&&code==202))throw new Failure(code);
             try(InputStream in=conn.getInputStream()){
                 ByteArrayOutputStream bytes=new ByteArrayOutputStream();
                 byte[] buffer=new byte[4096];int n;
@@ -57,34 +71,12 @@ final class Cloud {
         }
         return choices;
     }
-    static String field(JSONObject main,String name,boolean battery){
-        JSONObject cap=main.optJSONObject(name);
-        JSONObject attr=cap==null?null:cap.optJSONObject(name);
-        if(attr==null||attr.isNull("value"))return "";
-        Object value=attr.opt("value");
-        String s=String.valueOf(value);
-        if(battery){
-            if(!(value instanceof Number)||!s.matches("[0-9]{1,3}")||Integer.parseInt(s)>100)return "";
-            s+="%";
-        }else if(!(value instanceof String)||!s.matches("[a-zA-Z0-9_-]{1,50}"))return "";
-        String stamp=attr.optString("timestamp","");
-        return name+"   "+s+(stamp.matches("[0-9T:.Z+-]{10,35}")?"\n"+stamp:"");
-    }
-    static String status(JSONObject response)throws Exception{
-        JSONObject main=response.getJSONObject("components").getJSONObject("main");
-        List<String> rows=new ArrayList<>();
-        for(String name:new String[]{"battery","robotCleanerMovement","robotCleanerCleaningMode","operationalState"}){
-            String value=field(main,name,name.equals("battery"));
-            if(!value.isEmpty())rows.add(value);
-        }
-        return String.join("\n\n",rows);
-    }
     static int delay(int failures){return Math.min(120,15<<Math.min(3,Math.max(0,failures)));}
     static int retry(int code,int failures){
         if(code==429)return 120;
         return code==0||code>=500?delay(failures+1):0;
     }
     // No outbound command transport until the physical model is validated.
-    enum Control { CLEAN, PAUSE, HOME }
+    enum Control { CLEAN, PAUSE, HOME, DIRECTION, SUCTION, MODE, WATER }
     static boolean canSend(Control control){return false;}
 }

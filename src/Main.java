@@ -29,7 +29,8 @@ public class Main extends Activity {
     }
     Button button(LinearLayout parent,String s){
         Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(0xff052625);
-        b.setBackground(shape(0xff62e4ca));b.setMinHeight(dp(54));parent.addView(b,-1,-2);return b;
+        b.setBackground(shape(0xff62e4ca));b.setMinHeight(dp(54));b.setPadding(dp(12),dp(8),dp(12),dp(8));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));parent.addView(b,lp);return b;
     }
     LinearLayout box(LinearLayout parent){
         LinearLayout v=new LinearLayout(this);v.setOrientation(1);v.setBackground(shape(colorPanel));
@@ -37,39 +38,37 @@ public class Main extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(10),0,dp(14));
         parent.addView(v,lp);return v;
     }
+    Dashboard ui;
     public void onCreate(Bundle b){
         super.onCreate(b);
-        boolean dark=(getResources().getConfiguration().uiMode&48)==32;
-        ink=dark?0xfff5f9ff:0xff122634;muted=dark?0xffb2c4d4:0xff466071;
-        colorPanel=dark?0xff192c3b:0xffffffff;accent=dark?0xff62e4ca:0xff00695c;
-        ScrollView sv=new ScrollView(this);sv.setBackgroundColor(dark?0xff0c1924:0xffeef4f6);
-        root=new LinearLayout(this);root.setOrientation(1);sv.addView(root);
-        root.setPadding(dp(22),dp(52),dp(22),dp(50));
-        if(!dark)getWindow().getDecorView().setSystemUiVisibility(8192|16);
-        setContentView(sv);
-        line(root,"POWERbot-E    /    VR5000",13,accent);
-        line(root,"Wall-E Control  0.2",28,ink);
+        vault=new Vault(this);
+        ui=new Dashboard(this);
+        panel=new Panel(this);
+        ui.title(root,t("Diagnóstico avançado","Advanced diagnostics","Diagnóstico avanzado"),21);
         LinearLayout info=box(root);
         state=line(info,t("Pronto para buscar","Ready to search","Listo para buscar"),21,ink);
         line(info,t("Diagnóstico local · V3","Local diagnostics · V3","Diagnóstico local · V3"),15,muted);
-        line(info,t("Use o Wi-Fi do robô. Sem Token e Key locais, tente SmartThings abaixo.","Use the robot’s Wi-Fi network. Keep the current pairing.","Usa la misma red Wi-Fi del robot. Conserva la vinculación."),16,muted);
+        line(info,t("Use o Wi-Fi do robô. Sem Token e Key locais, use o SmartThings.","Use the robot’s Wi-Fi network. Keep the current pairing.","Usa la misma red Wi-Fi del robot. Conserva la vinculación."),16,muted);
         scan=button(root,t("Buscar na rede local","Search local network","Buscar en la red local"));
         scan.setOnClickListener(v->start());
         results=new LinearLayout(this);results.setOrientation(1);root.addView(results,-1,-2);
         line(root,t("Diagnóstico da sessão","Session diagnostics","Diagnóstico de sesión"),19,ink);
         history=line(root,t("Nenhum teste realizado","No tests yet","Sin pruebas"),15,muted);
         history.setTextIsSelectable(true);
-        vault=new Vault(this);panel=new Panel(this);
+        if(!ui.pref.getBoolean("guided",false))ui.guide();
+        ui.title(root,t("Sobre","About","Información"),19);
         line(root,t("Limpeza, pausa e base bloqueadas até validação.","Cleaning, pause and dock locked pending validation.","Limpieza, pausa y base bloqueadas hasta validar."),14,muted);
-        line(root,t("Versão experimental 0.2  ·  Sem comandos de movimento","Experimental 0.2  ·  No movement commands","Experimental 0.2  ·  Sin órdenes de movimiento"),13,accent);
+        line(root,t("Versão experimental 0.3  ·  Sem comandos de movimento","Experimental 0.3  ·  No movement commands","Experimental 0.3  ·  Sin órdenes de movimiento"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;
         state.setText(s);scan.setEnabled(true);
+        if(!panel.active()&&results.getChildCount()==0)ui.feedback.setText(s);
         String prev=history.getText().toString();
         history.setText(java.text.DateFormat.getTimeInstance().format(new Date())+"   "+s+"\n"+(prev.contains("\n")?prev.substring(0,Math.min(600,prev.length())):""));
     }
     void start(){
+        if(!panel.active())ui.clear(t("Buscando…","Searching…","Buscando…"));
         stopLocal();results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
         worker.execute(()->{
             String msg;
@@ -114,6 +113,10 @@ public class Main extends Activity {
     }
     void show(Network net,InetAddress ip,Protocol p){
         if(isDestroyed())return;
+        if(!panel.active()&&p.compatible()){
+            ui.source.setText(t("Wi-Fi local · detectado","Local Wi-Fi · discovered","Wi-Fi local · detectado"));
+            ui.feedback.setText(t("Descoberta sem leitura de estado. Use o SmartThings para consultar.","Discovery only. Use SmartThings for readings.","Solo detección. Consulta SmartThings."));
+        }
         LinearLayout card=box(results);
         line(card,p.family+"   /   "+(p.v3?"V3":"V2")+"   ·   "+(p.subtype<0?"—":p.subtype),19,accent);
         line(card,ip.getHostAddress()+"  ·  TCP "+p.port,16,ink);
@@ -204,7 +207,10 @@ public class Main extends Activity {
         });
     }
     void report(int ticket,String msg){
-        runOnUiThread(()->{if(ticket==generation)finishTest(msg);});
+        runOnUiThread(()->{if(ticket==generation){
+            finishTest(msg);
+            if(!panel.active())ui.source.setText("Wi-Fi · "+msg);
+        }});
     }
     protected void onStop(){
         if(current!=null)state.setText(t("Sessão pausada","Session paused","Sesión pausada"));
