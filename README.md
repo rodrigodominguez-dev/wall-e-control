@@ -1,8 +1,16 @@
-# Wall-E Control · Beta 0.7
+# Wall-E Control · Beta 0.8
 
-[APK assinado](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.7-beta/Wall-E-0.7.apk) · [Análise técnica](ANALISE.md) · [Beta 0.6](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.6-beta)
+[Baixar APK assinado](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.8-beta/Wall-E-0.8.apk) · [Registro dos testes físicos e diagnóstico](ANALISE.md) · [Versão 0.7](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.7-beta)
 
-Atualize a versão anterior sem desinstalar. O app mantém o pacote dev.reviva.robot.beta e o cofre. O código de versão é 7.
+Atualize sobre a Beta 0.7 sem desinstalar. Mesmo pacote dev.reviva.robot.beta, versão 8, mesmo certificado e cofre. Não há mudança de firmware ou de pareamento.
+
+## Primeiro uso
+
+1. Aguarde a identificação da rede e a retomada do SmartThings. Se o token tiver vencido, renove apenas no portal Samsung e insira no próprio aplicativo.
+2. Para o aspirador que já iniciou em modo automático no teste físico, abra Ajustes → SmartThings → Autorizar início com um toque. Confira o nome. Essa autorização é opcional, local e específica do dispositivo. Pode ser desativada no mesmo botão.
+3. Com o caminho livre, use Iniciar em Início ou Controle. A indicação Um toque exige perfil compatível, SmartThings online e informação recente de espera ou carga. O aplicativo refaz as consultas antes de enviar. Um toque pode movimentar o robô imediatamente. Com dados antigos, quando elegível, o botão abre a confirmação presencial. Com conexão incerta o aplicativo aguarda uma nova verificação.
+4. Após o teste, mantenha a tela aberta por cerca de um minuto. Registre o resultado físico em Controle → Registrar resultado do último comando. A aba Histórico mantém até 50 registros de envios deste celular. Os registros são locais, sem tokens nem IDs. Apagar credenciais também limpa o histórico. A 0.7 guardava apenas a última tentativa. Não há como reconstituir tentativas apagadas.
+5. Se houver divergência, use Ajustes → Compartilhar diagnóstico. Ele inclui até oito observações recentes de saúde da sessão, os horários de consulta e mudança informados pelo serviço, leituras de movimento após CLEAN e resultado do teste de rede local. Não publique credenciais.
 
 ## Teste doméstico sem senha
 
@@ -28,4 +36,4 @@ Session controla a retomada. Panel coordena as consultas. Profile, Reading e Act
 
 O fluxo manual de Actions executa build.sh com SDK 35 e gera uma chave de teste descartável. Não instale esse artefato sobre uma beta. A distribuição assinada usa chave externa ao repositório. Nesta entrega foram usados JDK 21, layoutlib do Android Studio com declarações auxiliares de compilação para Build.VERSION e JobService, D8, tools/pack.py e tools/Sign.java. Nenhuma dessas declarações é empacotada. tools/check.py verifica integridade e assinatura v2 e tools/update_check.py compara certificados e versão. Os testes Java usam as classes org.json executáveis do layoutlib. A execução local abrange Test, CloudTest, ReadingTest SessionTest TrialTest TelemetryTest e LocalTest. O fluxo manual padrão roda apenas Test.
 
-SHA-256 do APK 2cbc038c65fc116db59783a3624ec8765597db19e01fdb730ebbbe95a9227ea0
+SHA-256 do APK 909082c1d4cae72c26c0f61b94ff7d867da731cd8a5c6b21f7533d3382da2915

@@ -1,3 +1,37 @@
+# Beta 0.8 · Observações de campo e recuperação da comunicação
+
+## Evidências registradas em 15/12/2026, horário de Brasília
+
+| Hora | Aplicativo | Operação | Efeito observado pelo proprietário |
+|---|---|---|---|
+| 20h01min13s | Wall-E 0.5 | STOP, HTTP 200, ACCEPTED | Continuou andando. Não executado. Rota exata não registrada. |
+| 20h27min31s | Wall-E 0.7, teste supervisionado | CLEAN via SmartThings, main, robotCleanerCleaningMode, setRobotCleanerCleaningMode(auto), HTTP 200, ACCEPTED | **Execução física confirmada pelo usuário. O robô iniciou a limpeza.** |
+| 20h29 | POWERbot-E original | Retorno à base enquanto o Wall-E indicava offline | Retorno executado. O aplicativo original informou Recarregando. |
+
+Estes são registros do relato do proprietário. Não se injetam dados no histórico do celular. O sucesso de CLEAN confirma uma operação de nuvem nesse aparelho. O retorno no original não valida goHome ou homing no Wall-E. O teste não isolou internet, Wi-Fi e Bluetooth.
+
+## Por que os controles divergiram
+
+Na 0.7, Actions.reason exigia uma consulta de até 45 segundos e movimento e modo com até cinco minutos. Para o perfil antigo, Iniciar exigia stop e charging ou idle. Trial.route permitia auto e estados antigos com supervisão e consulta de até 90 segundos. A indicação offline explícita de Dashboard.explanation dependia de healthCode igual a OFFLINE, vindo de GET /devices/{id}/health. Ausência de bateria nova não gerava esse valor. A versão podia reter a indicação anterior e esperar 120 segundos para consultar outra vez. Falta o corpo e o horário da resposta real daquele minuto. Não se sabe se o serviço estava desatualizado, se a conexão de parceiro se perdeu ou se houve outro problema na origem.
+
+Na documentação oficial, lastUpdatedDate é a data da última mudança da conexão. Não equivale à consulta do telefone nem ao horário da bateria. O estado UNHEALTHY é intermediário. A API de parceiro pode discordar da sessão OEM. O POWERbot-E tem referências a consulta de estado, conexão direta e MQTT, mas a rota usada às 20h29 não pode ser determinada por este teste.
+
+## Alterações
+
+- Reachability valida a identidade do dispositivo. Uma indicação OFFLINE mantém a nuvem em verificação e prevê nova leitura em 12 segundos. Duas respostas OFFLINE separadas por pelo menos 10 segundos na mesma sequência são identificadas como relato repetido do SmartThings. Podem repetir a mesma informação do servidor. Não são prova de indisponibilidade física. ONLINE libera nova avaliação, falhas e UNHEALTHY voltam a desconhecido. A janela de reconsulta durante instabilidade varia entre 12 e 60 segundos, respeitando o recuo para erros HTTP e rede.
+- A saúde é reconsultada após comandos e em tentativas de recuperação. A leitura do estado operacional e a bateria usam timestamps independentes. A rede doméstica tem teste TCP datado separado. Em caso de primeira indicação negativa, se habilitada, a busca local pode ser renovada após um minuto sem interromper socket ativo. Uma conexão TCP não autoriza movimento. Falhas de leitura não acionam alerta de robô offline. A notificação negativa exige dupla verificação em primeiro plano.
+- As requisições HTTP do processo foram serializadas entre a tela e o monitor. O registro de diagnóstico distingue saúde, atualidade dos atributos e movimento informado após CLEAN. NEW_CLEANING, NEW_OTHER e NO_NEW_MOTION descrevem novas leituras de movimento segundo o relógio do telefone, sem atribuir causalidade. O teste físico é informado à parte. Diferenças de relógio podem afetar essa comparação.
+- A rota de limpeza foi mantida. Iniciar usa a mesma seleção de Trial para o perfil antigo. Um toque requer autorização prévia específica daquele ID, saúde online, consulta de até 45 segundos, movimento recente em idle ou charging, modo recente auto ou stop e ausência de estado recente contraditório. A confirmação pela conta Samsung continua necessária. Nova leitura de perfil, status e saúde precede o envio. O mesmo início direto respeita um minuto entre tentativas consecutivas. O envio de movimento não é repetido automaticamente.
+- Pausar, parar e retornar continuam protegidos. A API documenta stop como modo e homing como destino do movimento. O perfil operacional moderno possui pause e goHome condicionados à lista atual de comandos. Não há evidência de que STOP tenha parado o Samsung. A autenticação LAN continua exigindo Token e Key próprios. Não há equivalência demonstrada entre a conta OEM e APIs de credenciais Midea.
+
+## Verificação
+
+318 verificações locais (13 + 26 + 27 + 72 + 99 + 19 + 27 + 35). Cobrem recuperação após OFFLINE transitório ou repetido, estado intermediário, identidade, retenção de histórico e bloqueios de início direto. Compilação e assinatura locais, certificado da versão 7 comparado com o da versão 8. Testes físicos desta versão ainda pendentes. Consulte o roteiro em README.md. O fluxo manual de Actions não foi acionado.
+
+[Saúde de dispositivos](https://developer.smartthings.com/docs/devices/health/) · [Comandos oficiais](https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference) · [Vínculo POWERbot-E](https://www.samsung.com/br/support/home-appliances/como-configurar-o-powerbot-e-com-o-seu-celular-e-o-smartthings/)
+
+---
+
 # Beta 0.7 · Samsung POWERbot-E VR05R5050WK/AZ
 
 ## Limite atual
