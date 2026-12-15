@@ -28,6 +28,7 @@ final class Protocol {
     static int u16(byte[] b,int i){return (b[i]&255)+256*(b[i+1]&255);}
     final boolean v3;
     final String fingerprint;
+    final byte[] device;
     boolean compatible(){return v3&&port==6444&&subtype==2&&family.equals("robot_b8");}
     final int port, subtype;
     final String family;
@@ -36,7 +37,7 @@ final class Protocol {
         v3=u16(wire,0)==0x7083;
         int at=v3?8:0, end=wire.length-(v3?16:0);
         if(u16(wire,at)!=0x5a5a || u16(wire,at+4)!=end-at || end-at<104) throw new IOException();
-        byte[] device=Arrays.copyOfRange(wire,at+20,at+26);
+        device=Arrays.copyOfRange(wire,at+20,at+26);
         fingerprint=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(device));
         byte[] body=codec(Cipher.DECRYPT_MODE).doFinal(wire,at+40,end-at-56);
         if(body.length<42) throw new IOException();
@@ -50,19 +51,29 @@ final class Protocol {
         subtype=body.length>=59+n?u16(body,57+n):-1;
     }
     static boolean authenticate(InputStream input,OutputStream out,byte[] token,byte[] key) throws Exception {
+        byte[] session=handshake(input,out,token,key);
+        if(session==null)return false;
+        Arrays.fill(session,(byte)0);return true;
+    }
+    static byte[] handshake(InputStream input,OutputStream out,byte[] token,byte[] key)throws Exception{
         if(token.length!=64 || key.length!=32) throw new IllegalArgumentException();
         out.write(hex("8370004020000000"));
         out.write(token);
         out.flush();
         DataInputStream in=new DataInputStream(input);
-        if(in.readInt()!=0x83700040 || in.readUnsignedShort()!=0x2001) return false;
+        if(in.readInt()!=0x83700040 || in.readUnsignedShort()!=0x2001) return null;
         in.readUnsignedShort();
         byte[] payload=new byte[32], digest=new byte[32];
         in.readFully(payload); in.readFully(digest);
         Cipher cipher=Cipher.getInstance("AES/CBC/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE,new SecretKeySpec(key,"AES"),new IvParameterSpec(new byte[16]));
         byte[] plain=cipher.doFinal(payload);
-        try { return MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(plain),digest); }
+        try {
+            if(!MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(plain),digest))return null;
+            byte[] session=new byte[32];
+            for(int i=0;i<32;i++)session[i]=(byte)(plain[i]^key[i]);
+            return session;
+        }
         finally { Arrays.fill(plain,(byte)0); }
     }
 }

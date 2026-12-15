@@ -18,7 +18,8 @@ final class Panel {
     Reading latest,baseline;
     long requested,backoff;
     boolean pending;
-    int polls;
+    int polls,reads;
+    String refreshResult="NONE";
     String health="—";
     boolean active(){return profile!=null;}
     String t(String p,String e,String s){return a.t(p,e,s);}
@@ -31,7 +32,7 @@ final class Panel {
     final Handler events=new Handler(Looper.getMainLooper());
     volatile android.net.Network network;
     boolean watching,wantSave;
-    long lastHealth,lastScan;
+    long lastHealth,lastScan,watchUntil;
     final android.net.ConnectivityManager.NetworkCallback callback=new android.net.ConnectivityManager.NetworkCallback(){
         public void onAvailable(android.net.Network n){changed();}
         public void onLost(android.net.Network n){changed();}
@@ -55,7 +56,7 @@ final class Panel {
         checkNetwork(true);
     }
     void leave(){
-        life.stop();Monitor.inApp=false;
+        life.stop();a.ui.suspend();Monitor.inApp=false;
         if(watching){try{cm.unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}watching=false;}
         epoch++;events.removeCallbacksAndMessages(null);timer.removeCallbacksAndMessages(null);pending=false;busy(false);
         if(!active()){link.setEnabled(true);stop.setVisibility(View.GONE);}
@@ -78,7 +79,7 @@ final class Panel {
         if(!active()&&!life.remembered&&(moved||lastScan==0||SystemClock.elapsedRealtime()-lastScan>60000)&&a.ui.pref.getBoolean("localSearch",false)&&c!=null&&c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)&&(moved||entering)&&a.scan.isEnabled()){lastScan=SystemClock.elapsedRealtime();a.start();}
         if(!active()&&!life.remembered)return;
         epoch++;timer.removeCallbacksAndMessages(null);pending=false;busy(false);
-        if(!ok||switched){health="-";healthCode="UNKNOWN";a.ui.actions(profile,latest,false);}
+        if(!ok||switched){a.ui.suspend();health="-";healthCode="UNKNOWN";a.ui.actions(profile,latest,false);}
         if(life.paused)return;
         if(!ok){
             a.ui.source.setText(t("Celular sem internet","Phone offline","Teléfono sin internet"));
@@ -86,6 +87,7 @@ final class Panel {
             events.postDelayed(recheck,15000);return;
         }
         if(switched)polls=0;
+        if(entering&&!switched&&active()&&latest!=null&&"ONLINE".equals(healthCode))a.ui.render(latest,health,profile.label);
         resume(switched);
     }
     void resume(boolean changed){
@@ -118,7 +120,7 @@ final class Panel {
                     org.json.JSONObject cached=a.vault.readObject("last");
                     if(id.equals(cached.getString("device"))){
                         Reading r=new Reading(cached.getJSONObject("data"),java.time.Instant.ofEpochMilli(cached.getLong("time")));
-                        ui(ticket,()->a.ui.render(r,t("Cache","Cache","Caché"),record.optString("label","Robot")));
+                        ui(ticket,()->{a.ui.render(r,t("Cache","Cache","Caché"),record.optString("label","Robot"));a.ui.suspend();});
                     }
                 }catch(Exception ignored){}
                 org.json.JSONObject device=Cloud.get(token,"/"+id);
@@ -136,7 +138,7 @@ final class Panel {
         });
     }
     void bind(Profile selected,String token,boolean saved){
-        profile=selected;pat=token;life.bind(saved);polls=0;
+        reads=0;watchUntil=0;refreshResult="NONE";profile=selected;pat=token;life.bind(saved);polls=0;
         link.setEnabled(false);stop.setVisibility(View.VISIBLE);
         a.ui.capabilities.setText(t("Recursos do SmartThings","SmartThings capabilities","Funciones de SmartThings")+"\n"+String.join(" · ",profile.capabilities));
     }
@@ -215,6 +217,7 @@ final class Panel {
             .setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Enviar uma vez","Send once","Enviar una vez"),(d,i)->{
                 if(!nearby.isChecked()||!access.isChecked()||!Trial.within(SystemClock.elapsedRealtime(),opened)||ticket!=epoch||focusEpoch!=focus||pending||!focused||!life.online||!life.visible||profile!=selected||prefs.getBoolean("denied",false))return;
                 timer.removeCallbacksAndMessages(null);pending=true;busy(true);
+                a.ui.result.setText(t("Comando solicitado · verificando dispositivo","Requested · verifying device","Solicitado · verificando dispositivo"));
                 long agreed=SystemClock.elapsedRealtime();
                 executor.execute(()->send(ticket,focus,agreed,selected,token,action,supervised,path,title));
             }).create();
@@ -253,16 +256,17 @@ final class Panel {
             }
             if(!current(ticket,focus,agreed)||!Objects.equals(network,cm.getActiveNetwork()))throw new IllegalStateException();
             posted=true;
+            ui(ticket,()->a.ui.result.setText(t("Envio em andamento","Sending","Enviando")));
             String status=Trial.status(Cloud.execute(token,actual,body,http));
-            record(action,http[0],status);
+            record(action,path,http[0],status);
             ui(ticket,()->{
-                commandResult(ticket,receipt());
+                watchUntil=SystemClock.elapsedRealtime()+35000;commandResult(ticket,receipt());
                 if(focused&&!a.isFinishing()&&focusEpoch==focus)observe(title);
             });
         }catch(Exception e){
             int code=e instanceof Cloud.Failure?((Cloud.Failure)e).code:http[0];
             boolean sent=posted;
-            if(sent)record(action,code,"UNKNOWN");
+            if(sent)record(action,path,code,"UNKNOWN");
             if(code==403&&sent)prefs.edit().putBoolean("denied",true).apply();
             ui(ticket,()->{
                 if(code==401){expired();return;}
@@ -274,23 +278,31 @@ final class Panel {
             });
         }
     }
-    void record(Cloud.Control action,int code,String status){
-        prefs.edit().putString("attempt",action.name()+" · HTTP "+(code==0?"?":code)+" · "+status)
+    void record(Cloud.Control action,String path,int code,String status){
+        prefs.edit().putString("route",path).putString("api",status).putInt("http",code).putString("attempt",action.name()+" · HTTP "+(code==0?"?":code)+" · "+status)
             .putLong("attemptAt",System.currentTimeMillis()).putInt("seen",0).apply();
     }
     String receipt(){
         if(!prefs.contains("attempt"))return "";
         int seen=prefs.getInt("seen",0);
-        return Reading.date(java.time.Instant.ofEpochMilli(prefs.getLong("attemptAt",0)))+"\n"+prefs.getString("attempt","")+"\n"+
-            (seen==1?t("Você confirmou a ação","Confirmed by you","Confirmado por ti"):seen==2?t("Você não viu a ação","You did not see it","No observaste la acción"):t("Sem confirmação física","Not physically confirmed","Sin confirmación física"));
+        String path=prefs.getString("route","");
+        int code=prefs.getInt("http",0);
+        String api=prefs.getString("api","");
+        boolean accepted="ACCEPTED".equals(api)||"COMPLETED".equals(api);
+        String delivery=path.isEmpty()?"":path+"\n"+(code==0?t("Envio incerto","Delivery unknown","Envío incierto"):
+            accepted?t("Enviado · aceito pelo servidor","Sent · accepted by server","Enviado · aceptado por servidor"):
+            t("Enviado · sem aceite confirmado","Sent · acceptance unconfirmed","Enviado · sin aceptación confirmada"))+"\n";
+        return Reading.date(java.time.Instant.ofEpochMilli(prefs.getLong("attemptAt",0)))+"\n"+prefs.getString("attempt","")+"\n"+delivery+t("Sem confirmação direta do dispositivo","No direct device confirmation","Sin confirmación directa del dispositivo")+"\n"+
+            (seen==3?t("Não executado · robô não respondeu, segundo você","Not executed · you reported no response","No ejecutado · indicaste que no respondió"):seen==1?t("Executado · confirmado por você","Executed · confirmed by you","Ejecutado · confirmado por ti"):seen==2?t("Você não viu a ação","You did not see it","No observaste la acción"):t("Sem confirmação física","Not physically confirmed","Sin confirmación física"));
     }
     void observe(String title){
+        if(!prefs.contains("attempt")){a.ui.result.setText(t("Nenhum envio registrado","No recorded attempt","Sin intentos registrados"));return;}
         long stamp=prefs.getLong("attemptAt",0);
         new AlertDialog.Builder(a).setTitle(title)
             .setMessage(receipt()+"\n"+t("Você viu o robô executar a ação?","Did you see the robot perform the action?","¿Viste al robot ejecutar la acción?"))
             .setPositiveButton(t("Sim","Yes","Sí"),(d,w)->observed(stamp,1))
-            .setNegativeButton(t("Não","No","No"),(d,w)->observed(stamp,2))
-            .setNeutralButton(t("Não sei","Unsure","No sé"),null).show();
+            .setNegativeButton(t("Não respondeu","No response","No respondió"),(d,w)->observed(stamp,3))
+            .setNeutralButton(t("Não sei","Unsure","No sé"),(d,w)->observed(stamp,0)).show();
     }
     void observed(long stamp,int seen){
         if(prefs.getLong("attemptAt",0)==stamp){prefs.edit().putInt("seen",seen).apply();a.ui.result.setText(receipt());}
@@ -392,7 +404,7 @@ final class Panel {
                         dialog.dismiss();
                         if(id!=epoch)return;
                         bind(profiles.get(new ArrayList<>(devices.keySet()).get(n)),token,save);
-                        prefs.edit().remove("attempt").remove("attemptAt").remove("seen").putBoolean("denied",false).putBoolean("paused",false).putBoolean("expired",false).apply();
+                        prefs.edit().remove("route").remove("api").remove("http").remove("attempt").remove("attemptAt").remove("seen").putBoolean("denied",false).putBoolean("paused",false).putBoolean("expired",false).apply();
                         synchronized(Vault.class){a.vault.remove("resume","last","selected");if(!save)a.vault.remove("cloud");for(int j=0;j<4;j++)prefs.edit().remove("shown"+j).apply();}
                         a.ui.select(0);
                         if(profile.capabilities.contains("robotCleanerWaterLevel"))a.ui.water.setText(t("Água · declarada, controle bloqueado","Water · reported, controls locked","Agua · declarada, control bloqueado"));
@@ -441,7 +453,7 @@ final class Panel {
                       boolean ok=Cloud.refresh(token,chosen);
                       ui(id,()->{
                           pending=false;
-                          if(!ok)baseline=null;
+                          refreshResult=ok?"ACCEPTED":"UNCONFIRMED";if(!ok)baseline=null;
                           message(ok?t("Pedido aceito · aguardando registros","Accepted · waiting for reports","Aceptado · esperando registros"):t("Pedido sem confirmação","Request unconfirmed","Solicitud sin confirmar"));
                           timer.postDelayed(()->poll(id,token,chosen.id,false,0),4000);
                       });
@@ -450,7 +462,7 @@ final class Panel {
                           pending=false;baseline=null;
                           int code=e instanceof Cloud.Failure?((Cloud.Failure)e).code:0;
                           if(code==401){expired();return;}
-                          String reason=code==403?t("Sem permissão de execução. A leitura continua.","Execution denied. Reading continues.","Sin permiso de ejecución. Continúa la lectura."):t("Pedido falhou · ","Request failed · ","Error de solicitud · ")+error(e);
+                          refreshResult="HTTP_"+code;String reason=code==403?t("Sem permissão de execução. A leitura continua.","Execution denied. Reading continues.","Sin permiso de ejecución. Continúa la lectura."):t("Pedido falhou · ","Request failed · ","Error de solicitud · ")+error(e);
                           message(reason);
                           if(code==429)backoff=SystemClock.elapsedRealtime()+120000;
                           timer.postDelayed(()->poll(id,token,chosen.id,false,0),code==429?120000:15000);
@@ -490,21 +502,22 @@ final class Panel {
                 }
                 boolean stored=saved;
                 ui(id,()->{
-                    pending=false;backoff=0;latest=data;wantSave=false;
+                    reads++;pending=false;backoff=0;latest=data;wantSave=false;
                     life.last=SystemClock.elapsedRealtime();prefs.edit().putLong("checked",System.currentTimeMillis()).apply();
                     if(healthResult!=null){healthCode=healthResult;lastHealth=life.last;}
                     Alerts.check(a,data,healthResult);
                     if(healthResult!=null)health=healthResult.equals("ONLINE")?t("Online","Online","En línea"):healthResult.equals("OFFLINE")?t("Offline","Offline","Sin conexión"):t("Conexão incerta","Unknown health","Conexión incierta");
                     if(data.items.isEmpty())a.ui.clear(t("Sem dados reconhecidos","No supported data","Sin datos reconocidos"));
-                    else a.ui.render(data,health,chosen.label);
+                    else {a.ui.render(data,health,chosen.label);if(!"ONLINE".equals(healthCode))a.ui.suspend();}
                     busy(false);
                     a.ui.update.setText(chosen.refreshable()&&(requested==0||SystemClock.elapsedRealtime()-requested>=60000)?t("Atualizar agora","Refresh now","Actualizar ahora"):t("Consultar servidor","Read server","Consultar servidor"));
-                    int interval=Session.nextSeconds("OFFLINE".equals(healthCode),data.newest()==null||data.newest().isBefore(data.fetched.minusSeconds(300)),baseline!=null);
+                    int interval=Session.nextSeconds("OFFLINE".equals(healthCode),data.movement(data.fetched)==null,baseline!=null);
                     if(cm.isActiveNetworkMetered()&&baseline==null)interval=Math.max(interval,90);
+                    if(life.last<watchUntil&&"ONLINE".equals(healthCode))interval=15;
                     String msg=(chosen.refreshable()?t("Atualização disponível","Refresh available","Actualización disponible"):t("Somente consulta ao servidor","Server read only","Solo consulta al servidor"))+" · "+interval+" s";
                     if(baseline!=null){
-                        boolean newer=data.advanced(baseline);
-                        msg=newer?t("Há registros mais recentes.","Newer reports received.","Hay registros más recientes."):t("Pedido aceito, sem registros mais recentes.","Accepted, no newer reports.","Aceptado, sin datos nuevos.");
+                        boolean newer=data.movementAdvanced(baseline);refreshResult=newer?"NEW_STATE":"NO_NEW_STATE";
+                        msg=newer?t("Novo registro de movimento.","New motion report.","Nuevo registro de movimiento."):t("Pedido aceito, sem novo estado do robô.","Accepted, no new motion report.","Aceptado, sin nuevo movimiento.");
                         if(newer||SystemClock.elapsedRealtime()-requested>=60000)baseline=null;
                     }
                     if(!stored)msg=t("Token não salvo","Token not saved","Token no guardado");
@@ -519,7 +532,7 @@ final class Panel {
                     if(code==401){expired();return;}
                     int wait=Cloud.retry(code,failures);
                     if(wait==0){pause();message(error(e));return;}
-                    String msg=error(e)+" · ↻ "+wait+" s";healthCode="UNKNOWN";a.ui.actions(profile,latest,false);a.ui.source.setText(t("Nuvem indisponível · cache","Cloud unavailable · cache","Nube no disponible · caché"));message(msg);
+                    String msg=error(e)+" · ↻ "+wait+" s";healthCode="UNKNOWN";a.ui.suspend();a.ui.actions(profile,latest,false);a.ui.source.setText(t("Nuvem indisponível · cache","Cloud unavailable · cache","Nube no disponible · caché"));message(msg);
                     backoff=SystemClock.elapsedRealtime()+wait*1000L;
                     timer.postDelayed(()->poll(id,token,device,save,failures+1),wait*1000L);
                 });

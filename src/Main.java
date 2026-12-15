@@ -58,7 +58,7 @@ public class Main extends Activity {
         if(!ui.pref.getBoolean("guided",false))ui.guide();
         ui.title(root,t("Sobre","About","Información"),19);
         line(root,t("Atalhos exigem validação do estado pelo SmartThings.","Actions require SmartThings validation.","Acciones requieren validación de SmartThings."),14,muted);
-        line(root,t("Versão experimental 0.5  ·  Confirmação antes de mover","Experimental 0.5  ·  Confirm before movement","Experimental 0.5  ·  Confirmar antes de mover"),13,accent);
+        line(root,t("Versão experimental 0.6  ·  Confirmação antes de mover","Experimental 0.6  ·  Confirm before movement","Experimental 0.6  ·  Confirmar antes de mover"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;
@@ -114,6 +114,7 @@ public class Main extends Activity {
     }
     void show(Network net,InetAddress ip,Protocol p){
         if(isDestroyed())return;
+        if(p.compatible())localPhase="DISCOVERED";
         if(!panel.active()&&!panel.pending&&p.compatible()){
             ui.source.setText(t("Wi-Fi local · detectado","Local Wi-Fi · discovered","Wi-Fi local · detectado"));
             ui.feedback.setText(t("Descoberta sem leitura de estado. Use o SmartThings para consultar.","Discovery only. Use SmartThings for readings.","Solo detección. Consulta SmartThings."));
@@ -135,8 +136,11 @@ public class Main extends Activity {
     Panel panel;
     volatile int generation;
     volatile Socket current;
+    volatile long localLatency=-1,lastLocal;
+    volatile int localReconnects;
+    volatile String localPhase="IDLE";
     void stopLocal(){
-        ui.local.setVisibility(View.GONE);
+        ui.local.setVisibility(View.GONE);localPhase="IDLE";
         generation++;
         Socket s=current;
         if(s!=null)try{s.close();}catch(Exception ignored){}
@@ -146,6 +150,8 @@ public class Main extends Activity {
         LinearLayout f=new LinearLayout(this);f.setOrientation(1);f.setPadding(dp(18),0,dp(18),0);
         EditText token=secret(f,"Token · 128 hex"),key=secret(f,"Key · 64 hex");
         String id="v3:"+p.fingerprint+":"+ip.getHostAddress();
+        CheckBox read=new CheckBox(this);
+        read.setText(t("Consultar bateria e estado uma vez · B8 experimental","Read battery and status once · experimental B8","Leer batería y estado una vez · B8 experimental"));f.addView(read);
         CheckBox save=new CheckBox(this);
         save.setText(t("Salvar após validar","Save after validation","Guardar tras validar"));f.addView(save);
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(ip.getHostAddress())
@@ -156,15 +162,16 @@ public class Main extends Activity {
               if(!a.matches("[a-fA-F0-9]{128}")||!b.matches("[a-fA-F0-9]{64}")){
                   finishTest(t("Formato inválido","Invalid format","Formato inválido"));return;
               }
-              connect(net,ip,id,Protocol.hex(a+b),save.isChecked(),auth);
+              connect(net,ip,id,Protocol.hex(a+b),save.isChecked(),auth,p,read.isChecked());
           });
-        if(vault.has(id))builder.setNeutralButton(t("Usar salvo","Use saved","Usar guardado"),(d,i)->connect(net,ip,id,null,false,auth));
+        if(vault.has(id))builder.setNeutralButton(t("Usar salvo","Use saved","Usar guardado"),(d,i)->connect(net,ip,id,null,false,auth,p,read.isChecked()));
         AlertDialog dlg=builder.create();
         dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dlg.show();
     }
-    void connect(Network net,InetAddress ip,String id,byte[] provided,boolean save,Button auth){
+    void connect(Network net,InetAddress ip,String id,byte[] provided,boolean save,Button auth,Protocol device,boolean read){
         stopLocal();
         int ticket=generation;
+        localLatency=-1;lastLocal=0;localReconnects=0;localPhase="CONNECTING";
         auth.setEnabled(false);state.setText("V3 …");
         worker.execute(()->{
             byte[] data=provided,tok=null,key=null;
@@ -172,9 +179,9 @@ public class Main extends Activity {
                 if(data==null)data=vault.load(id);
                 if(data.length!=96)throw new IOException();
                 tok=Arrays.copyOf(data,64);key=Arrays.copyOfRange(data,64,96);
-                for(int attempt=0;attempt<=3&&ticket==generation;attempt++){
+                for(int attempt=0;attempt<=(read?0:3)&&ticket==generation;attempt++){
                     if(attempt>0){
-                        int seconds=1<<attempt;
+                        localReconnects=attempt;int seconds=1<<attempt;
                         report(ticket,"V3 · ↻ "+seconds+" s");
                         for(int i=0;i<seconds*5&&ticket==generation;i++)Thread.sleep(200);
                     }
@@ -183,14 +190,31 @@ public class Main extends Activity {
                         current=socket;
                         socket.connect(new InetSocketAddress(ip,6444),3000);socket.setSoTimeout(4000);
                         if(ticket!=generation)return;
-                        if(!Protocol.authenticate(socket.getInputStream(),socket.getOutputStream(),tok,key)){
+                        long opened=SystemClock.elapsedRealtime();
+                        byte[] session=Protocol.handshake(socket.getInputStream(),socket.getOutputStream(),tok,key);
+                        if(session==null){localPhase="AUTH_FAILED";
                             report(ticket,t("V3 não validado","V3 not verified","V3 sin verificar"));return;
                         }
-                        String msg=t("V3 autenticado","V3 authenticated","V3 autenticado");
+                        if(ticket!=generation){Arrays.fill(session,(byte)0);return;}
+                        localLatency=SystemClock.elapsedRealtime()-opened;lastLocal=System.currentTimeMillis();localPhase="AUTH_OK";
+                        String msg=t("V3 autenticado","V3 authenticated","V3 autenticado")+" · "+localLatency+" ms";
                         if(save){
                             try{synchronized(vault){if(ticket==generation)vault.save(id,data);}}
                             catch(Exception ex){msg+=t(" · não salvo"," · not saved"," · sin guardar");}
                         }
+                        try{
+                            if(read&&ticket==generation&&device.compatible()&&net.equals(getSystemService(ConnectivityManager.class).getActiveNetwork())){
+                                try{
+                                    long started=SystemClock.elapsedRealtime();
+                                    LocalStatus reading=LocalStatus.request(socket.getInputStream(),socket.getOutputStream(),session,device.device);
+                                    if(ticket!=generation)return;
+                                    localLatency=SystemClock.elapsedRealtime()-started;lastLocal=System.currentTimeMillis();localPhase="READ_OK_CLOSED";
+                                    report(ticket,msg+" · "+localLatency+" ms · B8 "+t("experimental · última leitura","experimental · last report","experimental · última lectura")+" · "+Reading.date(java.time.Instant.now())+" · "+reading.battery+"% · "+Reading.translate(reading.movement(),language));
+                                }catch(Exception invalid){localPhase="NO_VALID_REPLY";report(ticket,msg+t(" · Sem resposta B8 validada"," · No verified B8 response"," · Sin respuesta B8 verificada"));}
+                                return;
+                            }
+                        }finally{Arrays.fill(session,(byte)0);}
+                        if(read)return;
                         report(ticket,msg);
                         socket.setKeepAlive(true);socket.setSoTimeout(1000);
                         byte[] buffer=new byte[256];
@@ -200,8 +224,8 @@ public class Main extends Activity {
                     }catch(IOException lost){if(attempt==3)throw lost;}
                     finally{current=null;}
                 }
-                report(ticket,t("V3 desconectado","V3 disconnected","V3 desconectado"));
-            }catch(Exception e){report(ticket,t("V3 indisponível","V3 unavailable","V3 no disponible"));}
+                if(ticket==generation)localPhase="DISCONNECTED";report(ticket,t("V3 desconectado","V3 disconnected","V3 desconectado"));
+            }catch(Exception e){if(ticket==generation)localPhase="FAILED";report(ticket,t("V3 indisponível","V3 unavailable","V3 no disponible"));}
             finally{
                 for(byte[] bytes:new byte[][]{tok,key,data})if(bytes!=null)Arrays.fill(bytes,(byte)0);
                 runOnUiThread(()->auth.setEnabled(true));

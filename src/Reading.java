@@ -23,6 +23,40 @@ final class Reading {
     final Map<String,Item> items=new LinkedHashMap<>();
     final Set<String> generic=new HashSet<>();
     final Set<String> current=new HashSet<>();
+    Item recent(String key,Instant now){
+        Item i=items.get(key);
+        return i!=null&&i.age(now)==Age.RECENT&&i.time.compareTo(fetched)<=0&&!now.isBefore(fetched)?i:null;
+    }
+    Item movement(Instant now){
+        Item best=null;
+        for(String k:new String[]{Actions.MOV,Actions.CAP,Trial.GENERIC}){
+            Item i=recent(k,now);
+            if(i!=null&&(best==null||best.time.isBefore(i.time)))best=i;
+        }
+        return best;
+    }
+    long untilExpiry(Instant now){
+        long delay=Long.MAX_VALUE;
+        for(String key:items.keySet()){
+            Item i=recent(key,now);
+            if(i!=null)delay=Math.min(delay,Duration.between(now,i.time.plusSeconds(300)).toMillis()+1);
+        }
+        return delay;
+    }
+    boolean movementAdvanced(Reading before){
+        Item m=movement(fetched);
+        if(m==null||before==null)return false;
+        Item prev=before.items.get(m.key);
+        return prev==null||prev.time==null||m.time.isAfter(prev.time);
+    }
+    String ages(Instant now){
+        StringBuilder out=new StringBuilder();
+        for(String k:new String[]{"battery",Actions.MOV,Actions.CAP,Trial.GENERIC}){
+            Item i=items.get(k);
+            if(i!=null)out.append("\n").append(k).append(" age_s=").append(i.age(now)==Age.UNKNOWN?"?":Duration.between(i.time,now).getSeconds());
+        }
+        return out.toString();
+    }
     Instant newest(){
         Instant last=null;
         for(Item i:items.values())if(i.age(fetched)!=Age.UNKNOWN&&(last==null||i.time.isAfter(last)))last=i.time;

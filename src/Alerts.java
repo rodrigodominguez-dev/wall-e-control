@@ -30,13 +30,14 @@ final class Alerts {
             }).show();
         });
         a.ui.secondary(parent,a.t("Compartilhar diagnóstico","Share diagnostics","Compartir diagnóstico")).setOnClickListener(v->{
-            String report="Wall-E 0.5 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
+            String report="Wall-E 0.6 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
                 +"\nexpired="+p.getBoolean("expired",false)+"\nconnected="+a.panel.active()
                 +"\nnetwork="+a.panel.life.online+"\nattributes="+(a.panel.latest==null?0:a.panel.latest.items.size());
-            if(p.contains("attempt"))report+="\n"+p.getString("attempt","")+" / observation="+p.getInt("seen",0);
+            report+="\nlocal="+a.localPhase+"\nlatencyMs="+a.localLatency+"\nreconnects="+a.localReconnects+"\nlastLocal="+(a.lastLocal==0?"-":Reading.date(Instant.ofEpochMilli(a.lastLocal)));
+            if(p.contains("attempt"))report+="\n"+p.getString("attempt","")+" / "+p.getString("route","")+" / observation="+p.getInt("seen",0);
             if(a.panel.profile!=null){
                 for(String cap:new String[]{Trial.GENERIC,Actions.CAP,Actions.MOV,Actions.MODE,"refresh","robotCleanerWaterLevel","robotCleanerTurboMode","robotCleanerSuctionLevel"})report+="\n"+cap+"="+a.panel.profile.capabilities.contains(cap);
-                if(a.panel.latest!=null)report+="\ncommands="+a.panel.latest.current;
+                if(a.panel.latest!=null)report+="\ncommands="+a.panel.latest.current+a.panel.latest.ages(Instant.now())+"\nstatusReads="+a.panel.reads+"\nrefresh="+a.panel.refreshResult;
             }
             a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report),"Wall-E Control"));
         });

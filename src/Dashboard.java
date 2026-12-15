@@ -76,7 +76,7 @@ final class Dashboard {
         }
         a.setContentView(frame);frame.requestApplyInsets();
         LinearLayout home=pages[0];
-        a.line(home,"WALL-E CONTROL     /     0.5",12,a.accent).setLetterSpacing(.12f);
+        a.line(home,"WALL-E CONTROL     /     0.6",12,a.accent).setLetterSpacing(.12f);
         nickname=title(home,pref.getString("name","Wall-E"),32);
         local=note(home,"");local.setVisibility(View.GONE);
         source=note(home,t("Sem conexão verificada","Connection unverified","Conexión sin verificar"));
@@ -158,6 +158,7 @@ final class Dashboard {
         secondary(pages[1],t("Teste supervisionado","Supervised test","Prueba supervisada")).setOnClickListener(v->a.panel.trials());
         note(pages[1],t("Com dados antigos, confira o robô pessoalmente. Parar pode encerrar o ciclo.","With old reports, check in person. Stop may end the cycle.","Con datos antiguos, verifica en persona. Detener puede terminar el ciclo."));
         result=note(pages[1],"");
+        secondary(pages[1],t("Registrar resultado do último comando","Record last command result","Registrar resultado del último comando")).setOnClickListener(v->a.panel.observe(t("Resultado físico","Physical result","Resultado físico")));
         actions(null,null,false);
         LinearLayout pad=a.box(pages[1]);title(pad,t("Direção","Direction","Dirección"),18);
         note(pad,t("Sem comando direcional validado","Direction unverified","Dirección sin validar"));
@@ -218,6 +219,7 @@ final class Dashboard {
         if(reasons!=null)reasons.setText(info.toString().trim());
     }
     void clear(String msg){
+        suspend();notice.setVisibility(View.GONE);
         actions(null,null,false);
         details.removeAllViews();robot.level=-1;robot.invalidate();battery.setText(t("Bateria  —","Battery  —","Batería  —"));
         time.setText("");notice.setVisibility(View.GONE);motion.setText(t("Sem leitura","No reading","Sin lectura"));
@@ -237,20 +239,35 @@ final class Dashboard {
     void render(Reading reading,String health,String label){
         source.setText(t("Nuvem","Cloud","Nube")+"  ·  "+label+"  ·  "+health);
         time.setText(t("Consulta","Checked","Consulta")+"   "+Reading.date(reading.fetched)+"\n"+t("Último registro","Latest report","Último registro")+"   "+Reading.date(reading.newest()));
+        display(reading,true);
+    }
+    Reading shown;
+    final Runnable expiry=()->{if(shown!=null)display(shown,false);};
+    void suspend(){
+        motion.removeCallbacks(expiry);shown=null;
+        robot.animate().cancel();robot.setRotation(0);robot.level=-1;robot.invalidate();
+        battery.setText(field("battery")+"  —");
+        motion.setText(t("Estado atual desconhecido","Current state unknown","Estado actual desconocido"));
+        notice.setVisibility(View.VISIBLE);
+        notice.setText(t("Apenas histórico · aguardando nova leitura","History only · awaiting new report","Solo historial · esperando lectura"));
+    }
+    void display(Reading reading,boolean animate){
+        shown=reading;motion.removeCallbacks(expiry);
+        Instant now=Instant.now();
+        long delay=reading.untilExpiry(now);
+        if(delay!=Long.MAX_VALUE)motion.postDelayed(expiry,Math.max(1,delay));
         details.removeAllViews();boolean stale=false,unknown=false;
-        Reading.Item power=reading.items.get("battery"),move=reading.items.get("robotCleanerMovement");
-        if(move==null)move=reading.items.get("robotCleanerOperatingState");
-        if(move==null)move=reading.items.get("operationalState");
-        if(move!=null&&move.age(java.time.Instant.now())==Reading.Age.RECENT&&"running".equals(move.raw)){
+        Reading.Item power=reading.recent("battery",now),move=reading.movement(now);
+        if(animate&&move!=null&&("running".equals(move.raw)||"cleaning".equals(move.raw))){
             robot.animate().rotationBy(12f).setDuration(240).withEndAction(()->robot.animate().rotation(0).setDuration(300).start()).start();
         }
         robot.level=power==null?-1:Integer.parseInt(power.raw);
-        robot.tint=power!=null&&power.age(java.time.Instant.now())==Reading.Age.RECENT?a.accent:0xffce8b32;robot.invalidate();
+        robot.tint=a.accent;robot.invalidate();
         battery.setText(field("battery")+"  "+(power==null?"—":power.raw+"%"));
-        motion.setText(move==null?t("Estado não informado","Status unavailable","Estado no disponible"):Reading.translate(move.raw,a.language));
+        motion.setText(move==null?t("Estado atual desconhecido","Current state unknown","Estado actual desconocido"):Reading.translate(move.raw,a.language));
         LinearLayout box=a.box(details);title(box,t("Últimos registros","Last reports","Últimos registros"),19);
         for(Reading.Item item:reading.items.values()){
-            Reading.Age age=item.age(java.time.Instant.now());stale|=age==Reading.Age.OLD;unknown|=age==Reading.Age.UNKNOWN;
+            Reading.Age age=item.time!=null&&item.time.isAfter(reading.fetched)?Reading.Age.UNKNOWN:item.age(now);stale|=age==Reading.Age.OLD;unknown|=age==Reading.Age.UNKNOWN;
             String value=item.key.equals("battery")?item.raw+"%":Reading.translate(item.raw,a.language);
             title(box,field(item.key)+"   ·   "+value,16);
             String tag=age==Reading.Age.RECENT?t("Recente","Recent","Reciente"):age==Reading.Age.OLD?t("Antigo","Old","Antiguo"):t("Hora incerta","Time unknown","Hora incierta");
@@ -258,6 +275,6 @@ final class Dashboard {
         }
         notice.setVisibility(View.VISIBLE);notice.setTextColor(stale||unknown?(dark?0xffffd9a4:0xff733c00):a.accent);
         notice.setBackground(a.shape(stale||unknown?(dark?0xff48321a:0xffffe9ca):(dark?0xff193d38:0xffdaf5ed)));
-        notice.setText(stale?t("Dados antigos · há registros com mais de 5 min. O estado atual pode ser diferente.","Old data · some reports exceed 5 min. Current state may differ.","Datos antiguos · hay registros de más de 5 min. El estado puede variar."):unknown?t("Horário incerto em uma ou mais leituras.","Some timestamps are uncertain.","Hay horas sin confirmar."):t("Registros recentes da nuvem · sem confirmação em tempo real.","Recent cloud reports · live state unverified.","Datos recientes de la nube · sin verificación en vivo."));
+        notice.setText(stale?t("Registros com mais de 5 min aparecem apenas no histórico abaixo.","Old data · some reports exceed 5 min. Current state may differ.","Datos antiguos · hay registros de más de 5 min. El estado puede variar."):unknown?t("Horário incerto em uma ou mais leituras.","Some timestamps are uncertain.","Hay horas sin confirmar."):t("Registros recentes da nuvem · sem confirmação em tempo real.","Recent cloud reports · live state unverified.","Datos recientes de la nube · sin verificación en vivo."));
     }
 }
