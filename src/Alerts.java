@@ -30,7 +30,7 @@ final class Alerts {
             }).show();
         });
         a.ui.secondary(parent,a.t("Compartilhar diagnóstico","Share diagnostics","Compartir diagnóstico")).setOnClickListener(v->{
-            String report="Wall-E 0.8 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
+            String report="Wall-E 0.9 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
                 +"\nexpired="+p.getBoolean("expired",false)+"\nconnected="+a.panel.active()
                 +"\nnetwork="+a.panel.life.online+"\nattributes="+(a.panel.latest==null?0:a.panel.latest.items.size());
             report+="\n"+a.panel.reach.diagnostic()+"\nstatus="+a.panel.statusCode+" / next_s="+a.panel.retryIn;

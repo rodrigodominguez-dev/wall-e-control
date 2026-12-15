@@ -52,7 +52,7 @@ final class Panel {
     String healthText(){
         if(!life.online)return t("Celular sem internet","Phone offline","Teléfono sin internet");
         if("CHECKING".equals(healthCode))return t("SmartThings indicou offline uma vez · verificando","One offline report · rechecking","Un aviso sin conexión · verificando");
-        if("OFFLINE".equals(healthCode))return t("SmartThings informou offline duas vezes","SmartThings reported offline twice","SmartThings informó desconexión dos veces");
+        if("OFFLINE".equals(healthCode))return t("SmartThings indica offline · situação física desconhecida","SmartThings reported offline twice","SmartThings informó desconexión dos veces");
         if("ONLINE".equals(healthCode))return SystemClock.elapsedRealtime()-lastHealth<90000?t("Online no SmartThings","Online in SmartThings","En línea en SmartThings"):t("Atualize a conexão","Refresh connection","Actualiza la conexión");
         if("UNHEALTHY".equals(reach.last.raw))return t("SmartThings instável","Unstable SmartThings connection","SmartThings inestable");
         return t("Conexão à nuvem incerta","Cloud connection unknown","Conexión a la nube incierta")+" · "+reach.last.raw;
@@ -191,11 +191,12 @@ final class Panel {
     }
     void expired(){
         pause();life.reject();
-        synchronized(Vault.class){a.vault.remove("resume","cloud","last");}
+        // Keep encrypted credentials for an explicit retry. No automatic polls after HTTP 401.
         prefs.edit().putBoolean("expired",true).putBoolean("background",false).apply();
         monitor.setChecked(false);Monitor.configure(a,false);
         a.ui.update.setText(t("Renovar acesso","Renew access","Renovar acceso"));
-        message(t("Token vencido ou inválido. Gere outro na Samsung e conecte de novo.","Token expired or invalid. Renew it with Samsung.","Token vencido o inválido. Renuévalo en Samsung."));
+        message(a.vault.has("cloud")?t("SmartThings recusou o acesso (401). Toque em Renovar acesso e Usar salvo. Se falhar novamente, renove o token.","SmartThings rejected access (401). Retry with Use saved or renew the token.","SmartThings rechazó el acceso (401). Prueba Usar guardado o renueva el token."):
+          t("Acesso recusado (401). Insira um token válido em Renovar acesso. Para gerar outro, abra Ajustes → SmartThings.","Access rejected (401). Enter a valid token or open Settings → SmartThings.","Acceso rechazado (401). Introduce un token válido o abre Ajustes → SmartThings."));
     }
     void readOnly(){
         if(pending)return;
@@ -221,8 +222,15 @@ final class Panel {
             default:return t("Parar","Stop","Detener");
         }
     }
+    java.time.Instant attendedStamp(){
+        if(!active()||!life.online||!"OK".equals(statusCode)||prefs.getBoolean("denied",false))return null;
+        return reach.attendedStamp(SystemClock.elapsedRealtime(),java.time.Instant.now());
+    }
+    boolean attendedClean(Cloud.Control action){
+        return attendedStamp()!=null && Trial.cleanShortcut(profile,latest,true,action,java.time.Instant.now());
+    }
     void trials(){
-        if(!active()||pending||!life.online||!"ONLINE".equals(healthCode)||prefs.getBoolean("denied",false)){
+        if(!active()||pending||!life.online||(!"ONLINE".equals(healthCode)&&!attendedClean(Cloud.Control.CLEAN))||prefs.getBoolean("denied",false)){
             a.ui.result.setText(t("Verifique a conexão e a autorização. Aguarde a consulta.","Check access and connection. Wait for the current query.","Verifica el acceso y la conexión. Espera la consulta."));return;
         }
         LinearLayout box=new LinearLayout(a);box.setOrientation(1);
@@ -230,7 +238,7 @@ final class Panel {
         ScrollView list=new ScrollView(a);list.addView(box);
         AlertDialog menu=new AlertDialog.Builder(a).setTitle(profile.label).setView(list).setNegativeButton(android.R.string.cancel,null).create();
         for(Cloud.Control c:new Cloud.Control[]{Cloud.Control.CLEAN,Cloud.Control.PAUSE,Cloud.Control.STOP,Cloud.Control.HOME}){
-            Trial.Route route=Trial.route(profile,latest,true,c,java.time.Instant.now());
+            Trial.Route route=Trial.route(profile,latest,"ONLINE".equals(healthCode)||attendedClean(c),c,java.time.Instant.now());
             Button b=a.button(box,label(c));
             b.setEnabled(route!=null);b.setAlpha(route==null?.4f:1f);
             if(route!=null)b.setOnClickListener(v->{menu.dismiss();confirm(c,label(c),true);});
@@ -241,7 +249,7 @@ final class Panel {
     void command(Cloud.Control action,String title){
         java.time.Instant now=java.time.Instant.now();
         boolean online="ONLINE".equals(healthCode)&&SystemClock.elapsedRealtime()-lastHealth<90000;
-        boolean supervised=Trial.cleanShortcut(profile,latest,online,action,now);
+        boolean supervised=Trial.cleanShortcut(profile,latest,online,action,now)||attendedClean(action);
         if(!supervised&&!Actions.allowed(profile,latest,online,action,now)){
             if(!pending&&active()&&life.visible){
                 message(t("Verificando estado. Toque novamente após a consulta.","Checking status. Tap again after refresh.","Verificando estado. Toca de nuevo tras la consulta."));
@@ -256,11 +264,13 @@ final class Panel {
             final String path=Trial.route(chosen,latest,true,action,now).label();
             timer.removeCallbacksAndMessages(null);pending=true;busy(true);
             message(t("Verificando antes de iniciar","Checking before start","Comprobando antes de iniciar"));
-            executor.execute(()->send(ticket,focus,agreed,chosen,token,action,true,path,title,true));
+            executor.execute(()->send(ticket,focus,agreed,chosen,token,action,true,path,title,true,null));
         }else confirm(action,title,supervised);
     }
     void confirm(Cloud.Control action,String title,boolean supervised){
-        if(!focused||prefs.getBoolean("denied",false)||pending||!life.visible||!active()||!life.online||!"ONLINE".equals(healthCode))return;
+        if(!focused||prefs.getBoolean("denied",false)||pending||!life.visible||!active()||!life.online)return;
+        final java.time.Instant exceptionStamp="ONLINE".equals(healthCode)?null:attendedStamp();
+        if(!"ONLINE".equals(healthCode)&&(!supervised||!attendedClean(action)||exceptionStamp==null))return;
         Profile selected=profile;
         Trial.Route route=supervised?Trial.route(selected,latest,true,action,java.time.Instant.now()):null;
         if(supervised?route==null:!Actions.allowed(profile,latest,true,action,java.time.Instant.now()))return;
@@ -273,7 +283,8 @@ final class Panel {
             t("Limpeza em andamento","Cleaning in progress","Limpieza en curso");
         LinearLayout form=new LinearLayout(a);form.setOrientation(1);form.setPadding(a.dp(18),0,a.dp(18),0);
         a.line(form,path,14,a.muted);
-        if(supervised)a.line(form,t("Estado possivelmente antigo. Confira pessoalmente.","State may be old. Check in person.","Datos posiblemente antiguos. Verifica en persona."),15,a.ink);
+        if(exceptionStamp!=null)a.line(form,t("SmartThings indica offline desde ","SmartThings reports offline since ","SmartThings indica desconexión desde ")+Reading.date(exceptionStamp)+t(". O início pode atrasar ou falhar. Fique por perto e não repita.",". Start may be delayed or fail. Stay nearby and do not retry.",". Puede tardar o fallar. Quédate cerca y no repitas."),15,a.ink);
+        else if(supervised)a.line(form,t("Estado possivelmente antigo. Confira pessoalmente.","State may be old. Check in person.","Datos posiblemente antiguos. Verifica en persona."),15,a.ink);
         CheckBox nearby=new CheckBox(a);nearby.setTextColor(a.ink);nearby.setText(t("Estou junto deste robô e confirmei","I am beside this robot and checked","Estoy junto a este robot y verifiqué")+" · "+condition);
         CheckBox access=new CheckBox(a);access.setTextColor(a.ink);access.setText(t("Autorizei execução na Samsung","I granted execution in Samsung","Autoricé ejecución en Samsung")+" (x:devices)");
         form.addView(nearby);form.addView(access);
@@ -286,7 +297,7 @@ final class Panel {
                 timer.removeCallbacksAndMessages(null);pending=true;busy(true);
                 a.ui.result.setText(t("Comando solicitado · verificando dispositivo","Requested · verifying device","Solicitado · verificando dispositivo"));
                 long agreed=SystemClock.elapsedRealtime();
-                executor.execute(()->send(ticket,focus,agreed,selected,token,action,supervised,path,title,false));
+                executor.execute(()->send(ticket,focus,agreed,selected,token,action,supervised,path,title,false,exceptionStamp));
             }).create();
         consent=dialog;dialog.show();
         Button yes=dialog.getButton(AlertDialog.BUTTON_POSITIVE);yes.setEnabled(false);
@@ -297,7 +308,7 @@ final class Panel {
     boolean current(int ticket,int focus,long agreed){
         return epoch==ticket&&focusEpoch==focus&&focused&&Trial.within(SystemClock.elapsedRealtime(),agreed);
     }
-    void send(int ticket,int focus,long agreed,Profile selected,String token,Cloud.Control action,boolean supervised,String path,String title,boolean oneTap){
+    void send(int ticket,int focus,long agreed,Profile selected,String token,Cloud.Control action,boolean supervised,String path,String title,boolean oneTap,java.time.Instant exceptionStamp){
         boolean posted=false;
         int[] http={0};
         try{
@@ -309,7 +320,9 @@ final class Panel {
             org.json.JSONObject health=Cloud.get(token,base+"/health");
             Reachability.Sample probe=Reachability.Sample.parse(health,selected.id);
             ui(ticket,()->updateHealth(probe));
-            if(!"ONLINE".equals(probe.raw))throw new IllegalStateException();
+            if(!"ONLINE".equals(probe.raw)&&
+                (oneTap||!supervised||!Reachability.repeated(probe,exceptionStamp,java.time.Instant.now())||
+                 !Trial.cleanShortcut(actual,fresh,true,action,java.time.Instant.now())))throw new IllegalStateException();
             if(oneTap&&(!direct||!Trial.directClean(actual,fresh,true,action,java.time.Instant.now())))throw new IllegalStateException();
             String body;
             if(supervised){

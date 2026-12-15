@@ -76,7 +76,7 @@ final class Dashboard {
         }
         a.setContentView(frame);frame.requestApplyInsets();
         LinearLayout home=pages[0];
-        a.line(home,"WALL-E CONTROL     /     0.8",12,a.accent).setLetterSpacing(.12f);
+        a.line(home,"WALL-E CONTROL     /     0.9",12,a.accent).setLetterSpacing(.12f);
         nickname=title(home,pref.getString("name","Wall-E"),32);
         local=note(home,"");local.setVisibility(View.GONE);
         source=note(home,t("Sem conexão verificada","Connection unverified","Conexión sin verificar"));
@@ -210,11 +210,12 @@ final class Dashboard {
         for(Cloud.Control action:shortcuts.keySet()){
             Instant now=Instant.now();
             Actions.Block block=Actions.reason(device,data,online,action,now);
-            boolean supervised=Trial.cleanShortcut(device,data,online,action,now);
+            boolean attended=device!=null&&a.panel!=null&&device==a.panel.profile&&a.panel.attendedClean(action);
+            boolean supervised=attended||Trial.cleanShortcut(device,data,online,action,now);
             boolean enabled=(supervised||block==Actions.Block.READY)&&(a.panel==null||!a.panel.prefs.getBoolean("denied",false));
             String label=shortcuts.get(action).get(0).getText().toString();
             boolean direct=enabled&&supervised&&a.panel!=null&&a.panel.directReady(device,data,action,now);
-            String hint=direct?t("Um toque · modo automático","One tap · automatic","Un toque · automático"):enabled&&supervised?t("Confirmar presencialmente · automático","Confirm in person · automatic","Confirmar en persona · automático"):explanation(block,action,device);
+            String hint=attended?t("Nuvem offline · tentar presencialmente","Cloud offline · try in person","Nube sin conexión · probar en persona"):direct?t("Um toque · modo automático","One tap · automatic","Un toque · automático"):enabled&&supervised?t("Confirmar presencialmente · automático","Confirm in person · automatic","Confirmar en persona · automático"):explanation(block,action,device);
             info.append(label).append(" — ").append(hint).append("\n");
             for(Button v:shortcuts.get(action)){
                 v.setContentDescription(label+" · "+hint);

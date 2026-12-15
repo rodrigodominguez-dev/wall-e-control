@@ -59,7 +59,7 @@ public class Main extends Activity {
         if(!ui.pref.getBoolean("guided",false))ui.guide();
         ui.title(root,t("Sobre","About","Información"),19);
         line(root,t("Atalhos exigem validação do estado pelo SmartThings.","Actions require SmartThings validation.","Acciones requieren validación de SmartThings."),14,muted);
-        line(root,t("Versão experimental 0.8  ·  Confirmação antes de mover","Experimental 0.8  ·  Confirm before movement","Experimental 0.8  ·  Confirmar antes de mover"),13,accent);
+        line(root,t("Versão experimental 0.9  ·  Confirmação antes de mover","Experimental 0.9  ·  Confirm before movement","Experimental 0.9  ·  Confirmar antes de mover"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;
@@ -91,8 +91,21 @@ public class Main extends Activity {
         try(DatagramSocket s=new DatagramSocket()){
             net.bindSocket(s);s.setBroadcast(true);s.setSoTimeout(350);
             InetAddress target=InetAddress.getByName("255.255.255.255");
+            Set<InetAddress> targets=new LinkedHashSet<>();targets.add(target);
+            for(LinkAddress addr:lp.getLinkAddresses()){
+                int bits=addr.getPrefixLength();
+                if(!(addr.getAddress() instanceof Inet4Address)||!addr.getAddress().isSiteLocalAddress()||bits<16||bits>30)continue;
+                byte[] bytes=addr.getAddress().getAddress();
+                for(int i=bits;i<32;i++)bytes[i/8]|=(byte)(128>>(i%8));
+                targets.add(InetAddress.getByAddress(bytes));
+            }
             for(int round=0;round<2&&ticket==generation;round++){
-                for(int port:new int[]{6445,20086})s.send(new DatagramPacket(Protocol.QUERY,72,target,port));
+                boolean sent=false;
+                for(InetAddress dest:targets)for(int port:new int[]{6445,20086}){
+                    try{s.send(new DatagramPacket(Protocol.QUERY,72,dest,port));sent=true;}
+                    catch(IOException ignored){}
+                }
+                if(!sent)throw new IOException();
                 long until=SystemClock.elapsedRealtime()+2300;
                 while(ticket==generation&&SystemClock.elapsedRealtime()<until && found.size()<12){
                     DatagramPacket d=new DatagramPacket(new byte[2049],2049);

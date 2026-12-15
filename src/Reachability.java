@@ -32,7 +32,7 @@ final class Reachability {
         if(lastTick<0||tick<lastTick||tick-lastTick>90000)reset();
         lastTick=tick;checked=now;last=next;
         if("OFFLINE".equals(next.raw)){
-            if(start<0){start=tick;negatives=1;}
+            if(start<0||!Objects.equals(firstChange,next.changed)){firstChange=next.changed;start=tick;negatives=1;}
             else if(tick-start>=10000)negatives=2;
             state=negatives>=2?"OFFLINE":"CHECKING";
         }else{
@@ -43,6 +43,17 @@ final class Reachability {
         if(events.size()==8)events.removeFirst();
         events.addLast(now+" /health "+last.raw+" -> "+state+" changed="+last.changed);
     }
+    // A repeated partner record can justify offering an attended attempt only.
+    static boolean repeated(Sample sample,Instant stamp,Instant now){
+        return stamp!=null && "OFFLINE".equals(sample.raw) && stamp.equals(sample.changed)
+            && !stamp.isAfter(now.minusSeconds(300));
+    }
+    Instant attendedStamp(long tick,Instant now){
+        if(!"OFFLINE".equals(state)||tick<lastTick||tick-lastTick>=90000||
+           !repeated(last,last.changed,now)||!last.changed.equals(firstChange))return null;
+        return last.changed;
+    }
+    Instant firstChange;
     int interval(int normal){
         if(state.equals("ONLINE"))return normal;
         if(state.equals("CHECKING"))return 12;
