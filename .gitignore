@@ -1,0 +1,7 @@
+out/
+*.apk
+*.p12
+*.jks
+*.keystore
+*.class
+.env
