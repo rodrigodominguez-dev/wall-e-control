@@ -16,6 +16,9 @@ final class Cloud {
     static JSONObject get(String token,String path)throws Exception{
         return request(token,path,null);
     }
+    static boolean execute(String token,Profile profile,String body)throws Exception{
+        return Profile.accepted(request(token,"/"+profile.id+"/commands",body));
+    }
     static boolean refresh(String token,Profile device)throws Exception{
         return Profile.accepted(request(token,"/"+device.id+"/commands",device.refreshBody()));
     }
@@ -76,7 +79,7 @@ final class Cloud {
         if(code==429)return 120;
         return code==0||code>=500?delay(failures+1):0;
     }
-    // No outbound command transport until the physical model is validated.
+    // Static capability names alone never authorize an operation.
     enum Control { CLEAN, PAUSE, HOME, DIRECTION, SUCTION, MODE, WATER }
     static boolean canSend(Control control){return false;}
 }

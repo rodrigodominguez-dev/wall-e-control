@@ -50,33 +50,34 @@ public class Main extends Activity {
         line(info,t("Diagnóstico local · V3","Local diagnostics · V3","Diagnóstico local · V3"),15,muted);
         line(info,t("Use o Wi-Fi do robô. Sem Token e Key locais, use o SmartThings.","Use the robot’s Wi-Fi network. Keep the current pairing.","Usa la misma red Wi-Fi del robot. Conserva la vinculación."),16,muted);
         scan=button(root,t("Buscar na rede local","Search local network","Buscar en la red local"));
-        scan.setOnClickListener(v->start());
+        scan.setOnClickListener(v->{ui.pref.edit().putBoolean("localSearch",true).apply();start();});
         results=new LinearLayout(this);results.setOrientation(1);root.addView(results,-1,-2);
         line(root,t("Diagnóstico da sessão","Session diagnostics","Diagnóstico de sesión"),19,ink);
         history=line(root,t("Nenhum teste realizado","No tests yet","Sin pruebas"),15,muted);
         history.setTextIsSelectable(true);
         if(!ui.pref.getBoolean("guided",false))ui.guide();
         ui.title(root,t("Sobre","About","Información"),19);
-        line(root,t("Limpeza, pausa e base bloqueadas até validação.","Cleaning, pause and dock locked pending validation.","Limpieza, pausa y base bloqueadas hasta validar."),14,muted);
-        line(root,t("Versão experimental 0.3  ·  Sem comandos de movimento","Experimental 0.3  ·  No movement commands","Experimental 0.3  ·  Sin órdenes de movimiento"),13,accent);
+        line(root,t("Atalhos exigem validação do estado pelo SmartThings.","Actions require SmartThings validation.","Acciones requieren validación de SmartThings."),14,muted);
+        line(root,t("Versão experimental 0.4  ·  Confirmação antes de mover","Experimental 0.4  ·  Confirm before movement","Experimental 0.4  ·  Confirmar antes de mover"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;
         state.setText(s);scan.setEnabled(true);
-        if(!panel.active()&&results.getChildCount()==0)ui.feedback.setText(s);
+        if(!panel.active()&&!panel.pending&&results.getChildCount()==0)ui.feedback.setText(s);
         String prev=history.getText().toString();
         history.setText(java.text.DateFormat.getTimeInstance().format(new Date())+"   "+s+"\n"+(prev.contains("\n")?prev.substring(0,Math.min(600,prev.length())):""));
     }
     void start(){
-        if(!panel.active())ui.clear(t("Buscando…","Searching…","Buscando…"));
+        if(!panel.active()&&!panel.pending)ui.clear(t("Buscando…","Searching…","Buscando…"));
         stopLocal();results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
+        final int scanTicket=generation;
         worker.execute(()->{
             String msg;
-            try{msg=discover();}catch(Exception e){msg=t("Falha de rede","Network error","Error de red")+" · "+e.getClass().getSimpleName();}
-            String result=msg;runOnUiThread(()->finishTest(result));
+            try{msg=discover(scanTicket);}catch(Exception e){msg=t("Falha de rede","Network error","Error de red")+" · "+e.getClass().getSimpleName();}
+            String result=msg;runOnUiThread(()->{if(scanTicket==generation)finishTest(result);});
         });
     }
-    String discover() throws Exception {
+    String discover(int ticket) throws Exception {
         ConnectivityManager cm=getSystemService(ConnectivityManager.class);
         Network net=cm.getActiveNetwork();
         NetworkCapabilities cap=net==null?null:cm.getNetworkCapabilities(net);
@@ -89,10 +90,10 @@ public class Main extends Activity {
         try(DatagramSocket s=new DatagramSocket()){
             net.bindSocket(s);s.setBroadcast(true);s.setSoTimeout(350);
             InetAddress target=InetAddress.getByName("255.255.255.255");
-            for(int round=0;round<2;round++){
+            for(int round=0;round<2&&ticket==generation;round++){
                 for(int port:new int[]{6445,20086})s.send(new DatagramPacket(Protocol.QUERY,72,target,port));
                 long until=SystemClock.elapsedRealtime()+2300;
-                while(SystemClock.elapsedRealtime()<until && found.size()<12){
+                while(ticket==generation&&SystemClock.elapsedRealtime()<until && found.size()<12){
                     DatagramPacket d=new DatagramPacket(new byte[2049],2049);
                     try{s.receive(d);}catch(SocketTimeoutException e){continue;}
                     InetAddress ip=d.getAddress();
@@ -104,7 +105,7 @@ public class Main extends Activity {
                     if(!local)continue;
                     try{
                         Protocol p=new Protocol(Arrays.copyOf(d.getData(),d.getLength()));
-                        found.add(ip);runOnUiThread(()->show(net,ip,p));
+                        found.add(ip);runOnUiThread(()->{if(ticket==generation)show(net,ip,p);});
                     }catch(Exception ignored){unknown++;}
                 }
             }
@@ -113,7 +114,7 @@ public class Main extends Activity {
     }
     void show(Network net,InetAddress ip,Protocol p){
         if(isDestroyed())return;
-        if(!panel.active()&&p.compatible()){
+        if(!panel.active()&&!panel.pending&&p.compatible()){
             ui.source.setText(t("Wi-Fi local · detectado","Local Wi-Fi · discovered","Wi-Fi local · detectado"));
             ui.feedback.setText(t("Descoberta sem leitura de estado. Use o SmartThings para consultar.","Discovery only. Use SmartThings for readings.","Solo detección. Consulta SmartThings."));
         }
@@ -135,6 +136,7 @@ public class Main extends Activity {
     volatile int generation;
     volatile Socket current;
     void stopLocal(){
+        ui.local.setVisibility(View.GONE);
         generation++;
         Socket s=current;
         if(s!=null)try{s.close();}catch(Exception ignored){}
@@ -209,12 +211,13 @@ public class Main extends Activity {
     void report(int ticket,String msg){
         runOnUiThread(()->{if(ticket==generation){
             finishTest(msg);
-            if(!panel.active())ui.source.setText("Wi-Fi · "+msg);
+            ui.local.setVisibility(View.VISIBLE);ui.local.setText("Wi-Fi · "+msg);
         }});
     }
+    protected void onStart(){super.onStart();panel.enter();}
     protected void onStop(){
         if(current!=null)state.setText(t("Sessão pausada","Session paused","Sesión pausada"));
-        stopLocal();panel.pause();super.onStop();
+        stopLocal();panel.leave();super.onStop();
     }
     protected void onDestroy(){stopLocal();worker.shutdown();panel.executor.shutdownNow();super.onDestroy();}
 }

@@ -21,10 +21,20 @@ final class Reading {
         }
     }
     final Map<String,Item> items=new LinkedHashMap<>();
+    final Set<String> current=new HashSet<>();
+    Instant newest(){
+        Instant last=null;
+        for(Item i:items.values())if(i.age(fetched)!=Age.UNKNOWN&&(last==null||i.time.isAfter(last)))last=i.time;
+        return last;
+    }
     final Instant fetched;
     Reading(JSONObject response,Instant now)throws Exception{
         fetched=now;
         JSONObject main=response.getJSONObject("components").getJSONObject("main");
+        JSONObject op=main.optJSONObject(Actions.CAP);
+        if(op!=null)for(String cmd:new String[]{"start","pause","goHome"}){
+            if(Actions.contains(op,"supportedOperatingStateCommands",cmd)&&(!op.has("supportedCommands")||Actions.contains(op,"supportedCommands",cmd)))current.add(cmd);
+        }
         for(String k:new String[]{"battery","robotCleanerMovement","robotCleanerOperatingState","operationalState","robotCleanerCleaningMode","robotCleanerTurboMode","robotCleanerSuctionLevel","robotCleanerWaterLevel"}){
             JSONObject c=main.optJSONObject(k),a=c==null?null:c.optJSONObject(k.equals("robotCleanerOperatingState")?"operatingState":k);
             if(a==null||a.isNull("value"))continue;
@@ -59,8 +69,8 @@ final class Reading {
             "map|Mapeamento|Mapeo","zigzag|Zigue-zague|Zigzag","edge|Limite|Bordes","boundary|Limite|Bordes",
             "on|Ligado|Activado","off|Desligado|Desactivado","silence|Silencioso|Silencioso",
             "extrasilence|Extrassilencioso|Extrasilencioso","low|Baixo|Bajo","high|Alto|Alto",
-            "medium|Médio|Medio","normal|Padrão|Normal","error|Erro|Error","docked|Na base|En la base",
-            "washingmop|Lavando o pano|Lavando la mopa","after|Pós-limpeza|Después de limpiar","offline|Desconectado|Sin conexión","online|Conectado|Conectado","ready|Pronto|Listo"
+            "medium|Médio|Medio","normal|Padrão|Normal","completed|Concluída|Finalizada","error|Erro|Error","docked|Na base|En la base",
+            "washingmop|Lavando o pano|Lavando la mopa","after|Pós-limpeza|Después de limpiar","seekingcharger|Voltando à base|Volviendo a la base","stuck|Preso|Atascado","dustbinfull|Coletor cheio|Depósito lleno","watertankempty|Reservatório vazio|Depósito vacío","offline|Desconectado|Sin conexión","online|Conectado|Conectado","ready|Pronto|Listo"
         };
         String code=value.toLowerCase(Locale.ROOT).replace("_","").replace("-","");
         for(String row:entries){

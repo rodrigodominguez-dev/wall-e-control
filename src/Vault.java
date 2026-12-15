@@ -34,6 +34,19 @@ final class Vault {
         c.updateAAD(id.getBytes("UTF-8"));
         return c.doFinal(Base64.getDecoder().decode(data[1]));
     }
+    synchronized void remove(String... ids){
+        SharedPreferences.Editor edit=prefs.edit();
+        for(String id:ids)edit.remove(id);
+        edit.apply();
+    }
+    void writeObject(String id,org.json.JSONObject obj)throws Exception{
+        byte[] raw=obj.toString().getBytes("UTF-8");
+        try{save(id,raw);}finally{Arrays.fill(raw,(byte)0);}
+    }
+    org.json.JSONObject readObject(String id)throws Exception{
+        byte[] raw=load(id);
+        try{return new org.json.JSONObject(new String(raw,"UTF-8"));}finally{Arrays.fill(raw,(byte)0);}
+    }
     synchronized boolean clear(){
         try{
             KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
