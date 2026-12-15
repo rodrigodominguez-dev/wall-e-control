@@ -27,6 +27,8 @@ final class Protocol {
     }
     static int u16(byte[] b,int i){return (b[i]&255)+256*(b[i+1]&255);}
     final boolean v3;
+    final String fingerprint;
+    boolean compatible(){return v3&&port==6444&&subtype==2&&family.equals("robot_b8");}
     final int port, subtype;
     final String family;
     Protocol(byte[] wire) throws Exception {
@@ -34,6 +36,8 @@ final class Protocol {
         v3=u16(wire,0)==0x7083;
         int at=v3?8:0, end=wire.length-(v3?16:0);
         if(u16(wire,at)!=0x5a5a || u16(wire,at+4)!=end-at || end-at<104) throw new IOException();
+        byte[] device=Arrays.copyOfRange(wire,at+20,at+26);
+        fingerprint=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(device));
         byte[] body=codec(Cipher.DECRYPT_MODE).doFinal(wire,at+40,end-at-56);
         if(body.length<42) throw new IOException();
         int n=body[40]&255;

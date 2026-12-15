@@ -16,7 +16,7 @@ public class Main extends Activity {
     LinearLayout root,results;
     TextView state,history;
     Button scan;
-    int ink,muted,panel,accent;
+    int ink,muted,colorPanel,accent;
     String language=Locale.getDefault().getLanguage();
     String t(String pt,String en,String es){return language.equals("pt")?pt:language.equals("es")?es:en;}
     int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -32,7 +32,7 @@ public class Main extends Activity {
         b.setBackground(shape(0xff62e4ca));b.setMinHeight(dp(54));parent.addView(b,-1,-2);return b;
     }
     LinearLayout box(LinearLayout parent){
-        LinearLayout v=new LinearLayout(this);v.setOrientation(1);v.setBackground(shape(panel));
+        LinearLayout v=new LinearLayout(this);v.setOrientation(1);v.setBackground(shape(colorPanel));
         v.setPadding(dp(18),dp(14),dp(18),dp(16));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(10),0,dp(14));
         parent.addView(v,lp);return v;
@@ -41,25 +41,27 @@ public class Main extends Activity {
         super.onCreate(b);
         boolean dark=(getResources().getConfiguration().uiMode&48)==32;
         ink=dark?0xfff5f9ff:0xff122634;muted=dark?0xffb2c4d4:0xff466071;
-        panel=dark?0xff192c3b:0xffffffff;accent=dark?0xff62e4ca:0xff00695c;
+        colorPanel=dark?0xff192c3b:0xffffffff;accent=dark?0xff62e4ca:0xff00695c;
         ScrollView sv=new ScrollView(this);sv.setBackgroundColor(dark?0xff0c1924:0xffeef4f6);
         root=new LinearLayout(this);root.setOrientation(1);sv.addView(root);
         root.setPadding(dp(22),dp(52),dp(22),dp(50));
         if(!dark)getWindow().getDecorView().setSystemUiVisibility(8192|16);
         setContentView(sv);
         line(root,"POWERbot-E    /    VR5000",13,accent);
-        line(root,"Wall-E Control",34,ink);
+        line(root,"Wall-E Control  0.2",28,ink);
         LinearLayout info=box(root);
         state=line(info,t("Pronto para buscar","Ready to search","Listo para buscar"),21,ink);
-        line(info,t("Bateria indisponível","Battery unavailable","Batería no disponible"),15,muted);
-        line(info,t("Use a mesma rede Wi-Fi do robô. Mantenha o pareamento atual.","Use the robot’s Wi-Fi network. Keep the current pairing.","Usa la misma red Wi-Fi del robot. Conserva la vinculación."),16,muted);
+        line(info,t("Diagnóstico local · V3","Local diagnostics · V3","Diagnóstico local · V3"),15,muted);
+        line(info,t("Use o Wi-Fi do robô. Sem Token e Key locais, tente SmartThings abaixo.","Use the robot’s Wi-Fi network. Keep the current pairing.","Usa la misma red Wi-Fi del robot. Conserva la vinculación."),16,muted);
         scan=button(root,t("Buscar na rede local","Search local network","Buscar en la red local"));
         scan.setOnClickListener(v->start());
         results=new LinearLayout(this);results.setOrientation(1);root.addView(results,-1,-2);
         line(root,t("Diagnóstico da sessão","Session diagnostics","Diagnóstico de sesión"),19,ink);
         history=line(root,t("Nenhum teste realizado","No tests yet","Sin pruebas"),15,muted);
         history.setTextIsSelectable(true);
-        line(root,t("Versão experimental 0.1  ·  Sem comandos de movimento","Experimental 0.1  ·  No movement commands","Experimental 0.1  ·  Sin órdenes de movimiento"),13,accent);
+        vault=new Vault(this);panel=new Panel(this);
+        line(root,t("Limpeza, pausa e base bloqueadas até validação.","Cleaning, pause and dock locked pending validation.","Limpieza, pausa y base bloqueadas hasta validar."),14,muted);
+        line(root,t("Versão experimental 0.2  ·  Sem comandos de movimento","Experimental 0.2  ·  No movement commands","Experimental 0.2  ·  Sin órdenes de movimiento"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;
@@ -68,7 +70,7 @@ public class Main extends Activity {
         history.setText(java.text.DateFormat.getTimeInstance().format(new Date())+"   "+s+"\n"+(prev.contains("\n")?prev.substring(0,Math.min(600,prev.length())):""));
     }
     void start(){
-        results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
+        stopLocal();results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
         worker.execute(()->{
             String msg;
             try{msg=discover();}catch(Exception e){msg=t("Falha de rede","Network error","Error de red")+" · "+e.getClass().getSimpleName();}
@@ -116,39 +118,97 @@ public class Main extends Activity {
         line(card,p.family+"   /   "+(p.v3?"V3":"V2")+"   ·   "+(p.subtype<0?"—":p.subtype),19,accent);
         line(card,ip.getHostAddress()+"  ·  TCP "+p.port,16,ink);
         line(card,t("Candidato sem identidade verificada","Unverified candidate","Candidato sin verificar"),14,muted);
-        if(p.v3 && p.port==6444){
-            Button auth=button(card,t("Testar autenticação","Test authentication","Probar autenticación"));
-            auth.setOnClickListener(v->prompt(net,ip,auth));
+        if(p.compatible()){
+            Button auth=button(card,t("V3 · tenho Token e Key","Test authentication","Probar autenticación"));
+            auth.setOnClickListener(v->prompt(net,ip,auth,p));
         }
     }
     EditText secret(LinearLayout form,String hint){
         EditText e=new EditText(this);e.setHint(hint);e.setInputType(129);e.setSaveEnabled(false);
         e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);form.addView(e,-1,-2);return e;
     }
-    void prompt(Network net,InetAddress ip,Button auth){
+    Vault vault;
+    Panel panel;
+    volatile int generation;
+    volatile Socket current;
+    void stopLocal(){
+        generation++;
+        Socket s=current;
+        if(s!=null)try{s.close();}catch(Exception ignored){}
+        scan.setEnabled(true);
+    }
+    void prompt(Network net,InetAddress ip,Button auth,Protocol p){
         LinearLayout f=new LinearLayout(this);f.setOrientation(1);f.setPadding(dp(18),0,dp(18),0);
         EditText token=secret(f,"Token · 128 hex"),key=secret(f,"Key · 64 hex");
-        AlertDialog dlg=new AlertDialog.Builder(this).setTitle(ip.getHostAddress())
+        String id="v3:"+p.fingerprint+":"+ip.getHostAddress();
+        CheckBox save=new CheckBox(this);
+        save.setText(t("Salvar após validar","Save after validation","Guardar tras validar"));f.addView(save);
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(ip.getHostAddress())
           .setMessage(t("Confirme o IP no roteador. Use somente credenciais locais do seu robô. Nunca use a senha Wi-Fi.","Verify IP on your router. Only use your robot’s local credentials. Never use Wi-Fi passwords.","Verifica la IP en el router. Usa solo credenciales locales del robot. Nunca uses la contraseña Wi-Fi."))
-          .setView(f).setNegativeButton(android.R.string.cancel,null).setPositiveButton("OK",(dialog,id)->{
+          .setView(f).setNegativeButton(android.R.string.cancel,null).setPositiveButton("OK",(dialog,which)->{
               String a=token.getText().toString(),b=key.getText().toString();
               token.setText("");key.setText("");
               if(!a.matches("[a-fA-F0-9]{128}")||!b.matches("[a-fA-F0-9]{64}")){
                   finishTest(t("Formato inválido","Invalid format","Formato inválido"));return;
               }
-              byte[] tok=Protocol.hex(a),k=Protocol.hex(b);
-              auth.setEnabled(false);scan.setEnabled(false);state.setText("V3 …");
-              worker.execute(()->{
-                  boolean ok=false;
-                  try(Socket socket=net.getSocketFactory().createSocket()){
-                      socket.connect(new InetSocketAddress(ip,6444),3000);socket.setSoTimeout(3500);
-                      ok=Protocol.authenticate(socket.getInputStream(),socket.getOutputStream(),tok,k);
-                  }catch(Exception ignored){}finally{Arrays.fill(tok,(byte)0);Arrays.fill(k,(byte)0);}
-                  String message=ok?t("Resposta V3 autenticada","V3 response authenticated","Respuesta V3 autenticada"):t("Autenticação inconclusiva","Authentication inconclusive","Autenticación inconclusa");
-                  runOnUiThread(()->{auth.setEnabled(true);finishTest(message);});
-              });
-          }).create();
+              connect(net,ip,id,Protocol.hex(a+b),save.isChecked(),auth);
+          });
+        if(vault.has(id))builder.setNeutralButton(t("Usar salvo","Use saved","Usar guardado"),(d,i)->connect(net,ip,id,null,false,auth));
+        AlertDialog dlg=builder.create();
         dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dlg.show();
     }
-    protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
+    void connect(Network net,InetAddress ip,String id,byte[] provided,boolean save,Button auth){
+        stopLocal();
+        int ticket=generation;
+        auth.setEnabled(false);state.setText("V3 …");
+        worker.execute(()->{
+            byte[] data=provided,tok=null,key=null;
+            try{
+                if(data==null)data=vault.load(id);
+                if(data.length!=96)throw new IOException();
+                tok=Arrays.copyOf(data,64);key=Arrays.copyOfRange(data,64,96);
+                for(int attempt=0;attempt<=3&&ticket==generation;attempt++){
+                    if(attempt>0){
+                        int seconds=1<<attempt;
+                        report(ticket,"V3 · ↻ "+seconds+" s");
+                        for(int i=0;i<seconds*5&&ticket==generation;i++)Thread.sleep(200);
+                    }
+                    if(ticket!=generation||!net.equals(getSystemService(ConnectivityManager.class).getActiveNetwork()))break;
+                    try(Socket socket=net.getSocketFactory().createSocket()){
+                        current=socket;
+                        socket.connect(new InetSocketAddress(ip,6444),3000);socket.setSoTimeout(4000);
+                        if(ticket!=generation)return;
+                        if(!Protocol.authenticate(socket.getInputStream(),socket.getOutputStream(),tok,key)){
+                            report(ticket,t("V3 não validado","V3 not verified","V3 sin verificar"));return;
+                        }
+                        String msg=t("V3 autenticado","V3 authenticated","V3 autenticado");
+                        if(save){
+                            try{synchronized(vault){if(ticket==generation)vault.save(id,data);}}
+                            catch(Exception ex){msg+=t(" · não salvo"," · not saved"," · sin guardar");}
+                        }
+                        report(ticket,msg);
+                        socket.setKeepAlive(true);socket.setSoTimeout(1000);
+                        byte[] buffer=new byte[256];
+                        while(ticket==generation&&net.equals(getSystemService(ConnectivityManager.class).getActiveNetwork())){
+                            try{if(socket.getInputStream().read(buffer)<0)break;}catch(SocketTimeoutException idle){}
+                        }
+                    }catch(IOException lost){if(attempt==3)throw lost;}
+                    finally{current=null;}
+                }
+                report(ticket,t("V3 desconectado","V3 disconnected","V3 desconectado"));
+            }catch(Exception e){report(ticket,t("V3 indisponível","V3 unavailable","V3 no disponible"));}
+            finally{
+                for(byte[] bytes:new byte[][]{tok,key,data})if(bytes!=null)Arrays.fill(bytes,(byte)0);
+                runOnUiThread(()->auth.setEnabled(true));
+            }
+        });
+    }
+    void report(int ticket,String msg){
+        runOnUiThread(()->{if(ticket==generation)finishTest(msg);});
+    }
+    protected void onStop(){
+        if(current!=null)state.setText(t("Sessão pausada","Session paused","Sesión pausada"));
+        stopLocal();panel.pause();super.onStop();
+    }
+    protected void onDestroy(){stopLocal();worker.shutdown();panel.executor.shutdownNow();super.onDestroy();}
 }
