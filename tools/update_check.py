@@ -36,5 +36,5 @@ def inspect(path):
             pos+=size
     raise ValueError("versionCode missing")
 before,after=map(inspect,sys.argv[1:3])
-assert before[0]==after[0] and (before[1],after[1])==(7,8)
-print("Matching certificate",hashlib.sha256(after[0]).hexdigest(),"versionCode 7 -> 8")
+assert before[0]==after[0] and (before[1],after[1])==(8,9)
+print("Matching certificate",hashlib.sha256(after[0]).hexdigest(),"versionCode 8 -> 9")
