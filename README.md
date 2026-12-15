@@ -1,24 +1,23 @@
-# Wall-E Control • 0.1 experimental
+# Wall-E Control • Beta 0.2
 
-Diagnóstico local do Samsung VR05R5050WK/AZ. Aplicativo independente, sem vínculo com a Samsung ou Midea. Pacote dev.reviva.robot, Android 9+ (API 28), alvo 35. Não há biblioteca nativa, anúncio, telemetria ou servidor. A interface acompanha o idioma do sistema (pt, en, es) e o modo noturno.
+Aplicativo independente para Android 9 ou superior. Instala em paralelo à 0.1 com o pacote dev.reviva.robot.beta e outra chave experimental. O teste físico da 0.1 confirmou descoberta de robot_b8 V3, subtipo 2, TCP 6444. A 0.2 aguarda validação física.
 
-## Primeiro teste no Galaxy S25 Ultra
+## Teste recomendado sem credenciais locais
 
-1. Baixe Wall-E-0.1.apk da sua conta. O SHA-256 desta versão é 25B0EF82A04E8BFF84945F1F3ED250D0153BF9B9848E435EB1E29E0C33B682A9.
-2. Abra o arquivo em Meus Arquivos. Se necessário, autorize a instalação apenas para essa origem e revogue depois. Se houver bloqueio de segurança, registre a mensagem e interrompa o teste.
-3. Mantenha o robô ligado e já cadastrado no POWERbot-E. Verifique se ele está online. Conecte o telefone à mesma rede doméstica, fora da rede de convidados. Preserve a configuração do robô.
-4. Abra o aplicativo e toque em Buscar na rede local. Aguarde cerca de cinco segundos. Repita uma vez com o robô acordado se não aparecer.
-5. Registre contagem B8, outras respostas, prefixo, versão, subtipo e porta. Oculte IP e demais identificadores nas capturas. A ausência de resposta pode indicar isolamento de clientes, bloqueio de broadcast ou outra variante do protocolo.
-6. O teste opcional V3 só aparece na porta 6444. Ignore se não possuir token e chave locais legítimos. Nunca use senha de conta ou Wi-Fi. A descoberta é não autenticada e pode ser falsificada. Em rede confiável, confira o IP do robô no roteador antes de prosseguir. O token é transmitido diretamente ao IP selecionado, sem TLS, conforme o protocolo V3. Não envie credenciais em mensagens.
-7. O histórico é de diagnósticos e desaparece ao recriar a tela. Para remover a versão, desinstale apenas Wall-E Control. A assinatura de teste é temporária e uma nova compilação poderá exigir desinstalar esta versão.
+1. Mantenha o pareamento e o aplicativo original. Use a mesma rede Wi-Fi e toque em **Buscar na rede local**. A descoberta não autentica o dispositivo.
+2. Se o robô já aparecer no SmartThings, abra **Gerar token no site da Samsung**. Entre apenas no site da Samsung e gere um PAT com leitura de dispositivos (r:devices:*), sem controle. O PAT pessoal vale 24 horas. Não o envie em mensagens ou capturas.
+3. Em **Consultar SmartThings**, informe o PAT e selecione o aspirador. O aplicativo consulta a primeira página de até 200 dispositivos e filtra os que anunciam recursos robotCleaner no componente main. Verifique a identidade pela conta. Não há associação automática entre nuvem e rede local.
+4. Após resposta autenticada, a tela exibe somente atributos recebidos (bateria, movimento, modo ou estado) com carimbos de tempo quando disponíveis. Consultas HTTPS a cada 15 segundos enquanto a tela está aberta. A nuvem pode devolver dados antigos. HTTP 401 ou 403 encerra a consulta. Falha transitória após a primeira conexão gera nova tentativa em 30, 60 ou 120 segundos. A consulta inicial à lista requer repetição manual.
+5. Se não aparecer aspirador compatível, anote apenas a mensagem. Não redefina nem remova o dispositivo. O PAT não substitui Token e Key V3.
 
-## Arquitetura e testes
+## Canal local
 
-Main.java vincula o socket à rede Wi-Fi ativa, transmite a pergunta de descoberta em UDP 6445 e 20086 em duas rodadas, limita o tempo e aceita candidatos em IPv4 privado da mesma sub-rede. Não enumera endereços. Outras respostas conta datagramas, incluindo repetições. Protocol.java interpreta 5A5A e 8370, valida limites e reconhece os prefixos robot, midea e net com tipo B8. O identificador não comprova fabricante. A resposta TCP V3 é verificada por AES-CBC e SHA-256 e a conexão termina sem comando de controle. Campos de credenciais não são salvos. Strings temporárias permanecem sujeitas à coleta de lixo.
+Apenas para proprietário com o par V3 legítimo. O botão V3 aparece para a variante observada. A descoberta pode ser falsificada. Confira o IP no roteador e use somente em rede confiável. O token local é transmitido diretamente ao dispositivo sem TLS. O teste valida a resposta de autenticação, mantém o socket e repete o handshake após desconexão na mesma rede e endereço, até três vezes (2, 4 e 8 segundos). Rejeição explícita encerra a tentativa. Troca de Wi-Fi, nova busca ou saída da tela encerra a sessão. Não há consulta de estado local nem envio de comandos. A camada de controle está bloqueada. Uma conexão ociosa pode ser encerrada pelo firmware.
 
-Execute bash build.sh com JDK 17, ANDROID_HOME, platform 35, build-tools 35.0.0, zip e openssl. O workflow manual usa o mesmo comando. Para testar só o protocolo, compile src/Protocol.java e tests/Test.java com javac -d out/tests e execute java -cp out/tests dev.reviva.robot.Test. São 11 verificações sintéticas, sem robô.
+O armazenamento é opcional. AES-256-GCM com chave do Android Keystore, sem backup. Credenciais locais vinculadas ao identificador de descoberta e IP. Dados da nuvem separados. Para remover todos, toque em Apagar credenciais salvas. Revogue o PAT no portal da Samsung quando terminar. O aplicativo não consulta contas de terceiros, não registra segredos e não altera firmware.
 
-O APK entregue foi compilado offline com JDK 21, layoutlib do Android Studio e D8 8.1.68. O manifesto binário e a assinatura v2 foram gerados com ferramentas locais próprias em tools. A compilação de referência em CI usa SDK oficial e apksigner e gera outra chave. Não guarde chaves de publicação neste repositório. tools/check.py confere a assinatura RSA e a integridade do pacote específico produzido offline. Não substitui a instalação pelo Android.
+## Compilação e validação
 
-Sem pareamento inicial, aquisição de credenciais, consulta de estado, reconexão persistente, bateria, limpeza, mapa ou comandos de movimento. Não há validação física. Não publicar como produto final.
+Execute bash build.sh com JDK 17, ANDROID_HOME, plataforma 35 e build-tools 35.0.0. O workflow manual gera outra assinatura. A versão distribuída foi compilada localmente com JDK 21, layoutlib, D8 e ferramentas de empacotamento offline. SHA-256 do APK 4972f4a23431b7c93df982278bb87a12e2ba930431ab18c64467f4e7e9e1c2ff.
 
+13 verificações em tests/Test.java e 21 em tests/CloudTest.java. O segundo teste requer implementação funcional de org.json no classpath (layoutlib no teste local). O build.sh executa apenas a suíte local de protocolo. São verificações com dados de laboratório. Não testam o Android Keystore, os servidores, a reconexão física ou o robô. Consulte ANALISE.md para as evidências.

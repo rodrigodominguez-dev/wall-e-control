@@ -1,3 +1,19 @@
+# Atualização Beta 0.2
+
+O proprietário confirmou a descoberta V3 de robot_b8 subtipo 2 na porta 6444 usando a versão anterior. Nenhuma autenticação física foi demonstrada.
+
+A inspeção estática do POWERbot-E encontrou LoginActivity.login, MSmartUserManager.getLoginId, LoginRes.getAccessToken, HomeViewModel.getDeviceToken, refreshDeviceToken, MSDeviceScanResult.getUdpId e MSDeviceDirectConnection.queryDeviceStatus. São indícios de etapas distintas de conta, descoberta e consulta. Não demonstram ordem de execução, tipo do token do dispositivo ou existência de exportação do par local.
+
+No SmartHome a tabela DEX principal tem apenas 56 métodos referenciados. A análise complementar de nomes no conteúdo encontrou requestAccessToken, refreshAccessToken, getUdpId e queryDeviceStatus. Não foi possível reconstruir uma sequência completa. Nenhuma sessão de terceiros foi acessada. A discussão comunitária B8 menciona chaves via nuvem Midea, sem demonstrar autorização ou interoperabilidade com o OEM Samsung. O aplicativo não reutiliza segredos internos nem automatiza o login OEM.
+
+O canal alternativo usa a API pública SmartThings com PAT do próprio titular e apenas GET para dispositivos e estado. O modelo pode não expor os atributos esperados. A autorização da nuvem não libera comandos locais.
+
+- https://developer.smartthings.com/docs/getting-started/authorization-and-permissions
+- https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference
+- https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec
+
+## Registro anterior
+
 # Comparação estática • 15/12/2026
 
 Os arquivos em Downloads coincidiram em tamanho com os anexos. A transferência dos anexos falhou por DNS, portanto não foi possível comparar os hashes com os da conversa. Foram examinados manifesto binário, nomes de arquivos e sequências em DEX, bibliotecas e recursos. Não houve execução dos originais ou captura de tráfego.
