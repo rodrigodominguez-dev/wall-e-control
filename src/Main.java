@@ -1,0 +1,154 @@
+package dev.reviva.robot;
+
+import android.app.*;
+import android.os.*;
+import android.net.*;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.widget.*;
+import java.net.*;
+import java.util.*;
+import java.io.*;
+import java.util.concurrent.*;
+
+public class Main extends Activity {
+    final ExecutorService worker=Executors.newSingleThreadExecutor();
+    LinearLayout root,results;
+    TextView state,history;
+    Button scan;
+    int ink,muted,panel,accent;
+    String language=Locale.getDefault().getLanguage();
+    String t(String pt,String en,String es){return language.equals("pt")?pt:language.equals("es")?es:en;}
+    int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    GradientDrawable shape(int color){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(18));return d;
+    }
+    TextView line(LinearLayout parent,String s,int size,int color){
+        TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);
+        v.setPadding(0,dp(6),0,dp(6)); parent.addView(v);return v;
+    }
+    Button button(LinearLayout parent,String s){
+        Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(0xff052625);
+        b.setBackground(shape(0xff62e4ca));b.setMinHeight(dp(54));parent.addView(b,-1,-2);return b;
+    }
+    LinearLayout box(LinearLayout parent){
+        LinearLayout v=new LinearLayout(this);v.setOrientation(1);v.setBackground(shape(panel));
+        v.setPadding(dp(18),dp(14),dp(18),dp(16));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(10),0,dp(14));
+        parent.addView(v,lp);return v;
+    }
+    public void onCreate(Bundle b){
+        super.onCreate(b);
+        boolean dark=(getResources().getConfiguration().uiMode&48)==32;
+        ink=dark?0xfff5f9ff:0xff122634;muted=dark?0xffb2c4d4:0xff466071;
+        panel=dark?0xff192c3b:0xffffffff;accent=dark?0xff62e4ca:0xff00695c;
+        ScrollView sv=new ScrollView(this);sv.setBackgroundColor(dark?0xff0c1924:0xffeef4f6);
+        root=new LinearLayout(this);root.setOrientation(1);sv.addView(root);
+        root.setPadding(dp(22),dp(52),dp(22),dp(50));
+        if(!dark)getWindow().getDecorView().setSystemUiVisibility(8192|16);
+        setContentView(sv);
+        line(root,"POWERbot-E    /    VR5000",13,accent);
+        line(root,"Wall-E Control",34,ink);
+        LinearLayout info=box(root);
+        state=line(info,t("Pronto para buscar","Ready to search","Listo para buscar"),21,ink);
+        line(info,t("Bateria indisponível","Battery unavailable","Batería no disponible"),15,muted);
+        line(info,t("Use a mesma rede Wi-Fi do robô. Mantenha o pareamento atual.","Use the robot’s Wi-Fi network. Keep the current pairing.","Usa la misma red Wi-Fi del robot. Conserva la vinculación."),16,muted);
+        scan=button(root,t("Buscar na rede local","Search local network","Buscar en la red local"));
+        scan.setOnClickListener(v->start());
+        results=new LinearLayout(this);results.setOrientation(1);root.addView(results,-1,-2);
+        line(root,t("Diagnóstico da sessão","Session diagnostics","Diagnóstico de sesión"),19,ink);
+        history=line(root,t("Nenhum teste realizado","No tests yet","Sin pruebas"),15,muted);
+        history.setTextIsSelectable(true);
+        line(root,t("Versão experimental 0.1  ·  Sem comandos de movimento","Experimental 0.1  ·  No movement commands","Experimental 0.1  ·  Sin órdenes de movimiento"),13,accent);
+    }
+    void finishTest(String s){
+        if(isDestroyed())return;
+        state.setText(s);scan.setEnabled(true);
+        String prev=history.getText().toString();
+        history.setText(java.text.DateFormat.getTimeInstance().format(new Date())+"   "+s+"\n"+(prev.contains("\n")?prev.substring(0,Math.min(600,prev.length())):""));
+    }
+    void start(){
+        results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
+        worker.execute(()->{
+            String msg;
+            try{msg=discover();}catch(Exception e){msg=t("Falha de rede","Network error","Error de red")+" · "+e.getClass().getSimpleName();}
+            String result=msg;runOnUiThread(()->finishTest(result));
+        });
+    }
+    String discover() throws Exception {
+        ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+        Network net=cm.getActiveNetwork();
+        NetworkCapabilities cap=net==null?null:cm.getNetworkCapabilities(net);
+        if(cap==null||!cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||!cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN))
+            return t("Use Wi-Fi direto, sem VPN","Use Wi-Fi without VPN","Usa Wi-Fi sin VPN");
+        LinkProperties lp=cm.getLinkProperties(net);
+        if(lp==null)throw new IOException();
+        Set<InetAddress> found=new HashSet<>();
+        int unknown=0;
+        try(DatagramSocket s=new DatagramSocket()){
+            net.bindSocket(s);s.setBroadcast(true);s.setSoTimeout(350);
+            InetAddress target=InetAddress.getByName("255.255.255.255");
+            for(int round=0;round<2;round++){
+                for(int port:new int[]{6445,20086})s.send(new DatagramPacket(Protocol.QUERY,72,target,port));
+                long until=SystemClock.elapsedRealtime()+2300;
+                while(SystemClock.elapsedRealtime()<until && found.size()<12){
+                    DatagramPacket d=new DatagramPacket(new byte[2049],2049);
+                    try{s.receive(d);}catch(SocketTimeoutException e){continue;}
+                    InetAddress ip=d.getAddress();
+                    if(found.contains(ip)||!(ip instanceof Inet4Address)||!ip.isSiteLocalAddress())continue;
+                    boolean local=false;
+                    for(LinkAddress la:lp.getLinkAddresses()){
+                        if(la.getAddress() instanceof Inet4Address && Protocol.sameNetwork(la.getAddress().getAddress(),ip.getAddress(),la.getPrefixLength()))local=true;
+                    }
+                    if(!local)continue;
+                    try{
+                        Protocol p=new Protocol(Arrays.copyOf(d.getData(),d.getLength()));
+                        found.add(ip);runOnUiThread(()->show(net,ip,p));
+                    }catch(Exception ignored){unknown++;}
+                }
+            }
+        }
+        return "B8 · "+found.size()+"   /   "+t("Outras respostas","Other replies","Otras respuestas")+" · "+unknown;
+    }
+    void show(Network net,InetAddress ip,Protocol p){
+        if(isDestroyed())return;
+        LinearLayout card=box(results);
+        line(card,p.family+"   /   "+(p.v3?"V3":"V2")+"   ·   "+(p.subtype<0?"—":p.subtype),19,accent);
+        line(card,ip.getHostAddress()+"  ·  TCP "+p.port,16,ink);
+        line(card,t("Candidato sem identidade verificada","Unverified candidate","Candidato sin verificar"),14,muted);
+        if(p.v3 && p.port==6444){
+            Button auth=button(card,t("Testar autenticação","Test authentication","Probar autenticación"));
+            auth.setOnClickListener(v->prompt(net,ip,auth));
+        }
+    }
+    EditText secret(LinearLayout form,String hint){
+        EditText e=new EditText(this);e.setHint(hint);e.setInputType(129);e.setSaveEnabled(false);
+        e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);form.addView(e,-1,-2);return e;
+    }
+    void prompt(Network net,InetAddress ip,Button auth){
+        LinearLayout f=new LinearLayout(this);f.setOrientation(1);f.setPadding(dp(18),0,dp(18),0);
+        EditText token=secret(f,"Token · 128 hex"),key=secret(f,"Key · 64 hex");
+        AlertDialog dlg=new AlertDialog.Builder(this).setTitle(ip.getHostAddress())
+          .setMessage(t("Confirme o IP no roteador. Use somente credenciais locais do seu robô. Nunca use a senha Wi-Fi.","Verify IP on your router. Only use your robot’s local credentials. Never use Wi-Fi passwords.","Verifica la IP en el router. Usa solo credenciales locales del robot. Nunca uses la contraseña Wi-Fi."))
+          .setView(f).setNegativeButton(android.R.string.cancel,null).setPositiveButton("OK",(dialog,id)->{
+              String a=token.getText().toString(),b=key.getText().toString();
+              token.setText("");key.setText("");
+              if(!a.matches("[a-fA-F0-9]{128}")||!b.matches("[a-fA-F0-9]{64}")){
+                  finishTest(t("Formato inválido","Invalid format","Formato inválido"));return;
+              }
+              byte[] tok=Protocol.hex(a),k=Protocol.hex(b);
+              auth.setEnabled(false);scan.setEnabled(false);state.setText("V3 …");
+              worker.execute(()->{
+                  boolean ok=false;
+                  try(Socket socket=net.getSocketFactory().createSocket()){
+                      socket.connect(new InetSocketAddress(ip,6444),3000);socket.setSoTimeout(3500);
+                      ok=Protocol.authenticate(socket.getInputStream(),socket.getOutputStream(),tok,k);
+                  }catch(Exception ignored){}finally{Arrays.fill(tok,(byte)0);Arrays.fill(k,(byte)0);}
+                  String message=ok?t("Resposta V3 autenticada","V3 response authenticated","Respuesta V3 autenticada"):t("Autenticação inconclusiva","Authentication inconclusive","Autenticación inconclusa");
+                  runOnUiThread(()->{auth.setEnabled(true);finishTest(message);});
+              });
+          }).create();
+        dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dlg.show();
+    }
+    protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
+}
