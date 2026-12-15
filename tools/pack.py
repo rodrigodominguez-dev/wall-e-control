@@ -2,7 +2,7 @@ import struct,zipfile,xml.etree.ElementTree as ET
 def u(*v):return struct.pack('<'+'I'*len(v),*v)
 def h(*v):return struct.pack('<'+'H'*len(v),*v)
 def chunk(t,head,body):return h(t,8+len(head))+u(8+len(head)+len(body))+head+body
-ids=dict(theme=16842752,label=16842753,name=16842755,exported=16842768,minSdkVersion=16843276,versionCode=16843291,versionName=16843292,targetSdkVersion=16843376,allowBackup=16843392)
+ids=dict(theme=16842752,label=16842753,name=16842755,permission=16842758,exported=16842768,minSdkVersion=16843276,versionCode=16843291,versionName=16843292,targetSdkVersion=16843376,allowBackup=16843392)
 strings=list(ids)
 def idx(s):
  if s not in strings:strings.append(s)
