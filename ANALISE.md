@@ -1,3 +1,34 @@
+# Beta 0.3 • Evidências e limites
+
+O usuário confirmou a descoberta e a consulta na 0.2. O aplicativo original indicou carregamento e zigue-zague. O registro da nuvem indicou 57%, automático e horário do dia anterior. Não houve medição independente da carga. Há três explicações a distinguir no teste físico: atraso no envio, permanência da data da última mudança de valor e diferença semântica entre modo geral e padrão de trajetória. Não há base para converter automático em zigue-zague.
+
+## Transporte local e OEM
+
+A inspeção adicional do POWERbot-E em tools/transport.py encontrou MSDeviceControlManager.queryDeviceState, analyseStatus, getControlCmdWithParam e cleanAllDeviceLuaCache, além de MSDeviceDirectConnection.queryAuthStatus, addStatusChangeListener e queryDeviceStatus. Também aparecem Country.getMqttBroker, MSmartSDK.handlePushMessage e indicadores TCP e UDP. São símbolos compatíveis com consulta, tradução de mensagens e notificações. Não comprovam o uso simultâneo dessas rotas neste modelo. O APK também inclui suporte BLE. O nome DeviceTokenInterceptor não comprova que seu token corresponda ao segredo do protocolo V3.
+
+Implementações comunitárias obtêm o par individual em nuvens específicas. Não se confirmou uma API autorizada compatível com a conta POWERbot-E para entregar o par local do subtipo 2. O login SmartThings continua separado. O transporte local de descoberta é independente da internet. Não há comprovação de operação integral offline. Nenhuma chave foi extraída dos aplicativos.
+
+## Matriz de capacidades
+
+| Função | Evidência a verificar no dispositivo | Decisão |
+|---|---|---|
+| Atualização | main.refresh e autorização de execução | Pedido manual confirmado, sem garantia de mudança |
+| Limpeza e pausa | robotCleanerOperatingState e respectivos comandos do perfil | Bloqueados |
+| Retorno | robotCleanerMovement com homing | Bloqueado |
+| Automático e pontual | robotCleanerCleaningMode e valores aceitos | Sem inferir equivalência com trajetória |
+| Direção, limite, zigue-zague | Comandos específicos de movimento e limpeza B8 | Nenhuma equivalência comprovada para o subtipo 2 |
+| Sucção | robotCleanerTurboMode ou recurso específico | Turbo não comprova três potências |
+| Água | B8WaterLevel no projeto comunitário | Sem suporte confirmado no equipamento |
+
+A tela usa somente as capacidades declaradas no componente principal. A existência de um recurso no catálogo não valida seus comandos no robô. O cliente não aciona movimento. As datas vêm dos atributos da API. Health é uma consulta separada. A aceitação do comando refresh não substitui o recebimento de um novo registro.
+
+- https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference
+- https://developer.smartthings.com/docs/devices/cloud-connected/device-handler-types
+- https://developer.smartthings.com/docs/devices/health/
+- https://developer.smartthings.com/docs/service-integrations/app-setup
+- https://github.com/midea-lan/midea-local/blob/main/midealocal/devices/b8/message.py
+- https://github.com/midea-lan/midea-local/discussions/238
+
 # Atualização Beta 0.2
 
 O proprietário confirmou a descoberta V3 de robot_b8 subtipo 2 na porta 6444 usando a versão anterior. Nenhuma autenticação física foi demonstrada.
