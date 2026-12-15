@@ -21,7 +21,7 @@ public class Sign {
    byte[] z=Files.readAllBytes(Paths.get("unsigned.zip"));int e=z.length-22;
    int cd=ByteBuffer.wrap(z).order(ByteOrder.LITTLE_ENDIAN).getInt(e+16);
    char[] pwd=System.getenv("PASS").toCharArray();
-   KeyStore ks=KeyStore.getInstance("PKCS12");try(InputStream f=new FileInputStream("beta.p12")){ks.load(f,pwd);}
+   KeyStore ks=KeyStore.getInstance("PKCS12");try(InputStream f=new FileInputStream("beta02.p12")){ks.load(f,pwd);}
    var cert=ks.getCertificate("beta");
    byte[] alg=i(0x103);
    byte[] data=join(lp(lp(join(alg,lp(digest(z,cd,e))))),lp(lp(cert.getEncoded())),i(0));
@@ -33,7 +33,7 @@ public class Sign {
    byte[] size=join(i(pair.length+24),i(0));
    byte[] block=join(size,pair,size,"APK Sig Block 42".getBytes("US-ASCII"));
    System.arraycopy(i(cd+block.length),0,z,e+16,4);
-   Files.write(Paths.get("outputs/Wall-E-0.1.apk"),join(Arrays.copyOf(z,cd),block,Arrays.copyOfRange(z,cd,z.length)));
+   Files.write(Paths.get("outputs/Wall-E-0.2.apk"),join(Arrays.copyOf(z,cd),block,Arrays.copyOfRange(z,cd,z.length)));
  }
 }
 
