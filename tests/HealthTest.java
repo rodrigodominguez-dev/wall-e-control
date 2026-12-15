@@ -45,6 +45,26 @@ public class HealthTest {
         check(!Trial.directClean(p,fresh,true,HOME,now));
         check(!Trial.directClean(p,fresh,true,STOP,now));
         check(Trial.route(p,fresh,true,CLEAN,now).body().contains("setRobotCleanerCleaningMode"));
+        Instant stamp=now.minusSeconds(913);
+        Reachability.Sample stuck=new Reachability.Sample("OFFLINE",stamp);
+        h.reset();h.accept(stuck,0,now);
+        check(h.attendedStamp(0,now)==null);
+        h.accept(stuck,12000,now);
+        check(stamp.equals(h.attendedStamp(12000,now)));
+        check(h.attendedStamp(102000,now)==null);
+        check(!Reachability.repeated(stuck,null,now));
+        check(!Reachability.repeated(stuck,stamp.plusSeconds(1),now));
+        check(!Reachability.repeated(new Reachability.Sample("UNKNOWN",stamp),stamp,now));
+        check(!Reachability.repeated(stuck,stamp,stamp.plusSeconds(299)));
+        check(Reachability.repeated(stuck,stamp,now));
+        h.accept(new Reachability.Sample("OFFLINE",stamp.plusSeconds(1)),24000,now);
+        check(h.attendedStamp(24000,now)==null);
+        h.accept(online,36000,now);check(h.attendedStamp(36000,now)==null);
+        Reading old=TrialTest.data("charging","auto",now.minusSeconds(2513));
+        check(Trial.cleanShortcut(p,old,true,CLEAN,now));
+        check(!Trial.directClean(p,old,true,CLEAN,now));
+        check(!Trial.cleanShortcut(p,old,true,STOP,now));
+        check(!Trial.cleanShortcut(p,old,true,HOME,now));
         System.out.println(count+" health, journal and one-tap checks OK");
     }
 }
