@@ -1,8 +1,16 @@
-# Wall-E Control · Beta 0.8
+# Wall-E Control · Beta 0.9
 
-[Baixar APK assinado](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.8-beta/Wall-E-0.8.apk) · [Registro dos testes físicos e diagnóstico](ANALISE.md) · [Versão 0.7](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.7-beta)
+[Baixar APK assinado](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.9-beta/Wall-E-0.9.apk) · [Registro dos testes físicos e diagnóstico](ANALISE.md) · [Versão 0.8](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.8-beta)
 
-Atualize sobre a Beta 0.7 sem desinstalar. Mesmo pacote dev.reviva.robot.beta, versão 8, mesmo certificado e cofre. Não há mudança de firmware ou de pareamento.
+Atualize sobre a Beta 0.8 sem desinstalar. Mesmo pacote dev.reviva.robot.beta, versão 9, mesmo certificado e cofre. Não há mudança de firmware ou de pareamento.
+
+## Correção da 0.9
+
+Se o SmartThings mantiver OFFLINE com a mesma data de mudança há pelo menos cinco minutos, aguarde duas consultas bem-sucedidas separadas por pelo menos dez segundos. Iniciar pode então oferecer uma tentativa presencial de CLEAN no perfil compatível. Confirme apenas perto do robô parado, em área livre. O comando pode atrasar ou falhar. Não repita. O app revalida identidade, perfil, estado e saúde antes de enviar. A data antiga não comprova que o serviço esteja errado. O modo de um toque continua exigindo ONLINE e dados recentes.
+
+A descoberta também envia a consulta para o endereço de broadcast da sub-rede Wi-Fi privada em redes /16 a /30. Não há alteração de pareamento. A descoberta não substitui a autenticação local.
+
+Em caso de HTTP 401, a 0.9 pausa as consultas e mantém a credencial criptografada para uma tentativa manual em Renovar acesso → Usar salvo. Se a versão anterior já apagou o token, insira um válido no próprio app.
 
 ## Primeiro uso
 
