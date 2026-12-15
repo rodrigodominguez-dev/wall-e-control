@@ -49,7 +49,7 @@ final class Panel {
     void enter(){
         Monitor.inApp=true;life.visible=true;a.ui.result.setText(receipt());
         if(!watching)try{cm.registerDefaultNetworkCallback(callback);watching=true;}catch(RuntimeException ignored){}
-        if(prefs.getBoolean("expired",false)){life.online=cm.getActiveNetwork()!=null;expired();return;}
+        if(prefs.getBoolean("expired",false)){expired();checkNetwork(true);return;}
         life.remembered=a.vault.has("resume");
         life.paused=prefs.getBoolean("paused",false);
         if(life.remembered&&!life.paused&&prefs.getBoolean("background",false))Monitor.configure(a,true);
@@ -75,8 +75,8 @@ final class Panel {
         if(!entering&&!switched){if(!ok&&!watching)events.postDelayed(recheck,15000);return;}
         boolean moved=!Objects.equals(n,network);network=n;life.online=ok;
         if(switched&&consent!=null)consent.dismiss();
-        if(moved&&!entering&&a.current!=null)a.stopLocal();
-        if(!active()&&!life.remembered&&(moved||lastScan==0||SystemClock.elapsedRealtime()-lastScan>60000)&&a.ui.pref.getBoolean("localSearch",false)&&c!=null&&c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)&&(moved||entering)&&a.scan.isEnabled()){lastScan=SystemClock.elapsedRealtime();a.start();}
+        if(moved&&!entering){a.stopLocal();a.results.removeAllViews();a.wifi.reset();}
+        if((moved||lastScan==0||SystemClock.elapsedRealtime()-lastScan>60000)&&a.ui.pref.getBoolean("localSearch",true)&&c!=null&&c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)&&(moved||entering)&&a.scan.isEnabled()){lastScan=SystemClock.elapsedRealtime();a.start();}
         if(!active()&&!life.remembered)return;
         epoch++;timer.removeCallbacksAndMessages(null);pending=false;busy(false);
         if(!ok||switched){a.ui.suspend();health="-";healthCode="UNKNOWN";a.ui.actions(profile,latest,false);}

@@ -30,10 +30,11 @@ final class Alerts {
             }).show();
         });
         a.ui.secondary(parent,a.t("Compartilhar diagnóstico","Share diagnostics","Compartir diagnóstico")).setOnClickListener(v->{
-            String report="Wall-E 0.6 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
+            String report="Wall-E 0.7 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
                 +"\nexpired="+p.getBoolean("expired",false)+"\nconnected="+a.panel.active()
                 +"\nnetwork="+a.panel.life.online+"\nattributes="+(a.panel.latest==null?0:a.panel.latest.items.size());
-            report+="\nlocal="+a.localPhase+"\nlatencyMs="+a.localLatency+"\nreconnects="+a.localReconnects+"\nlastLocal="+(a.lastLocal==0?"-":Reading.date(Instant.ofEpochMilli(a.lastLocal)));
+            report+="\nWiFi="+a.wifi.environment+" / TCP6444="+a.wifi.tcp+" / ms="+a.wifi.latency+" / OEM="+a.ui.pref.getInt("oemTest",0);
+            report+="\nB8="+a.variant+"\nlocal="+a.localPhase+"\nlatencyMs="+a.localLatency+"\nreconnects="+a.localReconnects+"\nlastLocal="+(a.lastLocal==0?"-":Reading.date(Instant.ofEpochMilli(a.lastLocal)));
             if(p.contains("attempt"))report+="\n"+p.getString("attempt","")+" / "+p.getString("route","")+" / observation="+p.getInt("seen",0);
             if(a.panel.profile!=null){
                 for(String cap:new String[]{Trial.GENERIC,Actions.CAP,Actions.MOV,Actions.MODE,"refresh","robotCleanerWaterLevel","robotCleanerTurboMode","robotCleanerSuctionLevel"})report+="\n"+cap+"="+a.panel.profile.capabilities.contains(cap);

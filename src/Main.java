@@ -43,12 +43,13 @@ public class Main extends Activity {
         super.onCreate(b);
         vault=new Vault(this);
         ui=new Dashboard(this);
+        wifi=new WifiSetup(this,root);
         panel=new Panel(this);
         ui.title(root,t("Diagnóstico avançado","Advanced diagnostics","Diagnóstico avanzado"),21);
         LinearLayout info=box(root);
         state=line(info,t("Pronto para buscar","Ready to search","Listo para buscar"),21,ink);
         line(info,t("Diagnóstico local · V3","Local diagnostics · V3","Diagnóstico local · V3"),15,muted);
-        line(info,t("Use o Wi-Fi do robô. Sem Token e Key locais, use o SmartThings.","Use the robot’s Wi-Fi network. Keep the current pairing.","Usa la misma red Wi-Fi del robot. Conserva la vinculación."),16,muted);
+        line(info,t("Use a rede doméstica do aspirador. Não é preciso refazer o pareamento.","Use your home network. Keep the current pairing.","Usa la misma red Wi-Fi del robot. Conserva la vinculación."),16,muted);
         scan=button(root,t("Buscar na rede local","Search local network","Buscar en la red local"));
         scan.setOnClickListener(v->{ui.pref.edit().putBoolean("localSearch",true).apply();start();});
         results=new LinearLayout(this);results.setOrientation(1);root.addView(results,-1,-2);
@@ -58,7 +59,7 @@ public class Main extends Activity {
         if(!ui.pref.getBoolean("guided",false))ui.guide();
         ui.title(root,t("Sobre","About","Información"),19);
         line(root,t("Atalhos exigem validação do estado pelo SmartThings.","Actions require SmartThings validation.","Acciones requieren validación de SmartThings."),14,muted);
-        line(root,t("Versão experimental 0.6  ·  Confirmação antes de mover","Experimental 0.6  ·  Confirm before movement","Experimental 0.6  ·  Confirmar antes de mover"),13,accent);
+        line(root,t("Versão experimental 0.7  ·  Confirmação antes de mover","Experimental 0.7  ·  Confirm before movement","Experimental 0.7  ·  Confirmar antes de mover"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;
@@ -69,12 +70,12 @@ public class Main extends Activity {
     }
     void start(){
         if(!panel.active()&&!panel.pending)ui.clear(t("Buscando…","Searching…","Buscando…"));
-        stopLocal();results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
+        stopLocal();wifi.begin();results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
         final int scanTicket=generation;
         worker.execute(()->{
             String msg;
             try{msg=discover(scanTicket);}catch(Exception e){msg=t("Falha de rede","Network error","Error de red")+" · "+e.getClass().getSimpleName();}
-            String result=msg;runOnUiThread(()->{if(scanTicket==generation)finishTest(result);});
+            String result=msg;runOnUiThread(()->{if(scanTicket==generation){finishTest(result);if(wifi.tcp.equals("NOT_TESTED"))wifi.status.setText(result);}});
         });
     }
     String discover(int ticket) throws Exception {
@@ -86,7 +87,7 @@ public class Main extends Activity {
         LinkProperties lp=cm.getLinkProperties(net);
         if(lp==null)throw new IOException();
         Set<InetAddress> found=new HashSet<>();
-        int unknown=0;
+        int unknown=0;Set<InetAddress> candidates=new HashSet<>();
         try(DatagramSocket s=new DatagramSocket()){
             net.bindSocket(s);s.setBroadcast(true);s.setSoTimeout(350);
             InetAddress target=InetAddress.getByName("255.255.255.255");
@@ -105,11 +106,13 @@ public class Main extends Activity {
                     if(!local)continue;
                     try{
                         Protocol p=new Protocol(Arrays.copyOf(d.getData(),d.getLength()));
-                        found.add(ip);runOnUiThread(()->{if(ticket==generation)show(net,ip,p);});
+                        if(p.compatible())candidates.add(ip);found.add(ip);runOnUiThread(()->{if(ticket==generation)show(net,ip,p);});
                     }catch(Exception ignored){unknown++;}
                 }
             }
         }
+        InetAddress targetIp=candidates.size()==1?candidates.iterator().next():null;
+        runOnUiThread(()->wifi.probe(ticket,net,targetIp,candidates.size()));
         return "B8 · "+found.size()+"   /   "+t("Outras respostas","Other replies","Otras respuestas")+" · "+unknown;
     }
     void show(Network net,InetAddress ip,Protocol p){
@@ -117,7 +120,7 @@ public class Main extends Activity {
         if(p.compatible())localPhase="DISCOVERED";
         if(!panel.active()&&!panel.pending&&p.compatible()){
             ui.source.setText(t("Wi-Fi local · detectado","Local Wi-Fi · discovered","Wi-Fi local · detectado"));
-            ui.feedback.setText(t("Descoberta sem leitura de estado. Use o SmartThings para consultar.","Discovery only. Use SmartThings for readings.","Solo detección. Consulta SmartThings."));
+            ui.feedback.setText(t("Abra Ajustes para conferir o teste TCP e a autenticação.","See Settings for TCP and authentication.","Consulta Ajustes para TCP y autenticación."));
         }
         LinearLayout card=box(results);
         line(card,p.family+"   /   "+(p.v3?"V3":"V2")+"   ·   "+(p.subtype<0?"—":p.subtype),19,accent);
@@ -134,11 +137,16 @@ public class Main extends Activity {
     }
     Vault vault;
     Panel panel;
+    WifiSetup wifi;
+    public void onRequestPermissionsResult(int code,String[] names,int[] grants){
+        super.onRequestPermissionsResult(code,names,grants);
+        if(code==707)wifi.networks();
+    }
     volatile int generation;
     volatile Socket current;
     volatile long localLatency=-1,lastLocal;
     volatile int localReconnects;
-    volatile String localPhase="IDLE";
+    volatile String localPhase="IDLE",variant="UNVERIFIED";
     void stopLocal(){
         ui.local.setVisibility(View.GONE);localPhase="IDLE";
         generation++;
@@ -152,26 +160,31 @@ public class Main extends Activity {
         String id="v3:"+p.fingerprint+":"+ip.getHostAddress();
         CheckBox read=new CheckBox(this);
         read.setText(t("Consultar bateria e estado uma vez · B8 experimental","Read battery and status once · experimental B8","Leer batería y estado una vez · B8 experimental"));f.addView(read);
+        CheckBox follow=new CheckBox(this);
+        follow.setText(t("Monitorar leituras a cada 30 s por até 10 min com o app aberto","Check every 30 s for up to 10 min while open","Consultar cada 30 s hasta 10 min con la app abierta"));f.addView(follow);
+        follow.setOnCheckedChangeListener((v,on)->{if(on)read.setChecked(true);});
+        read.setOnCheckedChangeListener((v,on)->{if(!on)follow.setChecked(false);});
         CheckBox save=new CheckBox(this);
         save.setText(t("Salvar após validar","Save after validation","Guardar tras validar"));f.addView(save);
+        ScrollView inputScroll=new ScrollView(this);inputScroll.addView(f);
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(ip.getHostAddress())
           .setMessage(t("Confirme o IP no roteador. Use somente credenciais locais do seu robô. Nunca use a senha Wi-Fi.","Verify IP on your router. Only use your robot’s local credentials. Never use Wi-Fi passwords.","Verifica la IP en el router. Usa solo credenciales locales del robot. Nunca uses la contraseña Wi-Fi."))
-          .setView(f).setNegativeButton(android.R.string.cancel,null).setPositiveButton("OK",(dialog,which)->{
+          .setView(inputScroll).setNegativeButton(android.R.string.cancel,null).setPositiveButton("OK",(dialog,which)->{
               String a=token.getText().toString(),b=key.getText().toString();
               token.setText("");key.setText("");
               if(!a.matches("[a-fA-F0-9]{128}")||!b.matches("[a-fA-F0-9]{64}")){
                   finishTest(t("Formato inválido","Invalid format","Formato inválido"));return;
               }
-              connect(net,ip,id,Protocol.hex(a+b),save.isChecked(),auth,p,read.isChecked());
+              connect(net,ip,id,Protocol.hex(a+b),save.isChecked(),auth,p,read.isChecked(),follow.isChecked());
           });
-        if(vault.has(id))builder.setNeutralButton(t("Usar salvo","Use saved","Usar guardado"),(d,i)->connect(net,ip,id,null,false,auth,p,read.isChecked()));
+        if(vault.has(id))builder.setNeutralButton(t("Usar salvo","Use saved","Usar guardado"),(d,i)->connect(net,ip,id,null,false,auth,p,read.isChecked(),follow.isChecked()));
         AlertDialog dlg=builder.create();
         dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dlg.show();
     }
-    void connect(Network net,InetAddress ip,String id,byte[] provided,boolean save,Button auth,Protocol device,boolean read){
+    void connect(Network net,InetAddress ip,String id,byte[] provided,boolean save,Button auth,Protocol device,boolean read,boolean follow){
         stopLocal();
         int ticket=generation;
-        localLatency=-1;lastLocal=0;localReconnects=0;localPhase="CONNECTING";
+        variant="UNVERIFIED";localLatency=-1;lastLocal=0;localReconnects=0;localPhase="CONNECTING";
         auth.setEnabled(false);state.setText("V3 …");
         worker.execute(()->{
             byte[] data=provided,tok=null,key=null;
@@ -179,7 +192,8 @@ public class Main extends Activity {
                 if(data==null)data=vault.load(id);
                 if(data.length!=96)throw new IOException();
                 tok=Arrays.copyOf(data,64);key=Arrays.copyOfRange(data,64,96);
-                for(int attempt=0;attempt<=(read?0:3)&&ticket==generation;attempt++){
+                long until=SystemClock.elapsedRealtime()+600000;
+                for(int attempt=0;attempt<=(follow?2:read?0:3)&&ticket==generation;attempt++){
                     if(attempt>0){
                         localReconnects=attempt;int seconds=1<<attempt;
                         report(ticket,"V3 · ↻ "+seconds+" s");
@@ -189,7 +203,7 @@ public class Main extends Activity {
                     try(Socket socket=net.getSocketFactory().createSocket()){
                         current=socket;
                         socket.connect(new InetSocketAddress(ip,6444),3000);socket.setSoTimeout(4000);
-                        if(ticket!=generation)return;
+                        if(ticket!=generation||!net.equals(getSystemService(ConnectivityManager.class).getActiveNetwork()))return;
                         long opened=SystemClock.elapsedRealtime();
                         byte[] session=Protocol.handshake(socket.getInputStream(),socket.getOutputStream(),tok,key);
                         if(session==null){localPhase="AUTH_FAILED";
@@ -205,12 +219,23 @@ public class Main extends Activity {
                         try{
                             if(read&&ticket==generation&&device.compatible()&&net.equals(getSystemService(ConnectivityManager.class).getActiveNetwork())){
                                 try{
+                                    int sequence=0;
+                                    do{
+                                    if(ticket!=generation||!net.equals(getSystemService(ConnectivityManager.class).getActiveNetwork()))return;
                                     long started=SystemClock.elapsedRealtime();
-                                    LocalStatus reading=LocalStatus.request(socket.getInputStream(),socket.getOutputStream(),session,device.device);
+                                    LocalStatus reading=LocalStatus.request(socket.getInputStream(),socket.getOutputStream(),session,device.device,sequence++);
                                     if(ticket!=generation)return;
-                                    localLatency=SystemClock.elapsedRealtime()-started;lastLocal=System.currentTimeMillis();localPhase="READ_OK_CLOSED";
-                                    report(ticket,msg+" · "+localLatency+" ms · B8 "+t("experimental · última leitura","experimental · last report","experimental · última lectura")+" · "+Reading.date(java.time.Instant.now())+" · "+reading.battery+"% · "+Reading.translate(reading.movement(),language));
-                                }catch(Exception invalid){localPhase="NO_VALID_REPLY";report(ticket,msg+t(" · Sem resposta B8 validada"," · No verified B8 response"," · Sin respuesta B8 verificada"));}
+                                    variant=reading.variant;localLatency=SystemClock.elapsedRealtime()-started;lastLocal=System.currentTimeMillis();localPhase=follow?"READ_OK":"READ_OK_CLOSED";
+                                    report(ticket,msg+" · "+localLatency+" ms · "+variant+" · B8 "+t("experimental · última leitura","experimental · last report","experimental · última lectura")+" · "+Reading.date(java.time.Instant.now())+" · "+reading.battery+"% · "+Reading.translate(reading.movement(),language));
+                                if(!follow)return;
+                                    for(int wait=0;wait<150&&ticket==generation&&SystemClock.elapsedRealtime()<until;wait++)Thread.sleep(200);
+                                    }while(ticket==generation&&SystemClock.elapsedRealtime()<until);
+                                    if(ticket==generation)localPhase="READ_OK_CLOSED";
+                                }catch(SocketTimeoutException|EOFException|SocketException lost){throw lost;}
+                                catch(LocalStatus.VariantException other){
+                                    if(ticket==generation){variant=other.variant;localPhase="UNSUPPORTED_FORMAT";report(ticket,msg+" · "+variant);}
+                                }
+                                catch(Exception invalid){localPhase="NO_VALID_REPLY";report(ticket,msg+t(" · Sem resposta B8 validada"," · No verified B8 response"," · Sin respuesta B8 verificada"));}
                                 return;
                             }
                         }finally{Arrays.fill(session,(byte)0);}
@@ -221,7 +246,7 @@ public class Main extends Activity {
                         while(ticket==generation&&net.equals(getSystemService(ConnectivityManager.class).getActiveNetwork())){
                             try{if(socket.getInputStream().read(buffer)<0)break;}catch(SocketTimeoutException idle){}
                         }
-                    }catch(IOException lost){if(attempt==3)throw lost;}
+                    }catch(IOException lost){if(follow?attempt==2||SystemClock.elapsedRealtime()>=until:read||attempt==3)throw lost;}
                     finally{current=null;}
                 }
                 if(ticket==generation)localPhase="DISCONNECTED";report(ticket,t("V3 desconectado","V3 disconnected","V3 desconectado"));
@@ -234,7 +259,7 @@ public class Main extends Activity {
     }
     void report(int ticket,String msg){
         runOnUiThread(()->{if(ticket==generation){
-            finishTest(msg);
+            finishTest(msg);wifi.status.setText(msg);
             ui.local.setVisibility(View.VISIBLE);ui.local.setText("Wi-Fi · "+msg);
         }});
     }
@@ -242,7 +267,7 @@ public class Main extends Activity {
     protected void onPause(){panel.foreground(false);super.onPause();}
     protected void onStart(){super.onStart();panel.enter();}
     protected void onStop(){
-        if(current!=null)state.setText(t("Sessão pausada","Session paused","Sesión pausada"));
+        if(current!=null){state.setText(t("Sessão pausada","Session paused","Sesión pausada"));wifi.status.setText(state.getText());}
         stopLocal();panel.leave();super.onStop();
     }
     protected void onDestroy(){stopLocal();worker.shutdown();panel.executor.shutdownNow();super.onDestroy();}

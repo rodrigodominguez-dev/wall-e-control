@@ -76,7 +76,7 @@ final class Dashboard {
         }
         a.setContentView(frame);frame.requestApplyInsets();
         LinearLayout home=pages[0];
-        a.line(home,"WALL-E CONTROL     /     0.6",12,a.accent).setLetterSpacing(.12f);
+        a.line(home,"WALL-E CONTROL     /     0.7",12,a.accent).setLetterSpacing(.12f);
         nickname=title(home,pref.getString("name","Wall-E"),32);
         local=note(home,"");local.setVisibility(View.GONE);
         source=note(home,t("Sem conexão verificada","Connection unverified","Conexión sin verificar"));
@@ -128,9 +128,9 @@ final class Dashboard {
     }
     void guide(){
         new AlertDialog.Builder(a).setTitle(t("Conecte seu robô","Connect your robot","Conecta tu robot"))
-          .setMessage(t("Mantenha o pareamento no POWERbot-E. Se o robô já aparece no SmartThings, escolha a nuvem para ler o estado. Para apenas localizar o robô, conecte o celular ao mesmo Wi-Fi e escolha a busca local.","Keep the original pairing. Choose SmartThings for a linked robot or search on the same Wi-Fi to discover it.","Conserva la vinculación. Elige SmartThings si ya está vinculado o busca en la misma red Wi-Fi."))
+          .setMessage(t("Mantenha o pareamento no POWERbot-E. Se o robô já aparece no SmartThings, escolha a nuvem para ler o estado. Para testar o robô sem nuvem, mantenha o celular no Wi-Fi de casa e abra o assistente Wi-Fi.","Keep the original pairing. Choose SmartThings for a linked robot or search on the same Wi-Fi to discover it.","Conserva la vinculación. Elige SmartThings si ya está vinculado o busca en la misma red Wi-Fi."))
           .setPositiveButton("SmartThings",(d,i)->{select(4);a.panel.prompt();})
-          .setNegativeButton("Wi-Fi",(d,i)->{select(4);pref.edit().putBoolean("localSearch",true).apply();a.start();scroll.post(()->scroll.smoothScrollTo(0,a.scan.getTop()-dp(130)));})
+          .setNegativeButton("Wi-Fi",(d,i)->{select(4);pref.edit().putBoolean("localSearch",true).apply();a.start();scroll.post(()->scroll.smoothScrollTo(0,0));})
           .setNeutralButton(t("Depois","Later","Luego"),null).show();
         pref.edit().putBoolean("guided",true).apply();
     }
