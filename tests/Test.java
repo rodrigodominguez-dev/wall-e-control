@@ -22,6 +22,12 @@ class Test {
    check(Protocol.QUERY.length==72);
    Protocol p=new Protocol(frame("robot_b8_1234",8));
    check(p.v3 && p.port==6444 && p.subtype==12);
+   check(!p.compatible());
+   byte[] sample=frame("robot_b8_1234",8);
+   byte[] body=Protocol.codec(2).doFinal(sample,48,128);
+   body[57+13]=2;
+   System.arraycopy(Protocol.codec(1).doFinal(body),0,sample,48,128);
+   check(new Protocol(sample).compatible());
    check(!new Protocol(frame("midea_B8_0000",0)).v3);
    reject(frame("midea_ac_0000",8));reject(new byte[5]);
    reject(Arrays.copyOf(frame("robot_b8_1234",8),200));
