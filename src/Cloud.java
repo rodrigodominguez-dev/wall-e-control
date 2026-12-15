@@ -16,13 +16,13 @@ final class Cloud {
     static JSONObject get(String token,String path)throws Exception{
         return request(token,path,null);
     }
-    static boolean execute(String token,Profile profile,String body)throws Exception{
-        return Profile.accepted(request(token,"/"+profile.id+"/commands",body));
+    static JSONObject execute(String token,Profile profile,String body,int[] http)throws Exception{
+        return request(token,"/"+profile.id+"/commands",body,http);
     }
     static boolean refresh(String token,Profile device)throws Exception{
         return Profile.accepted(request(token,"/"+device.id+"/commands",device.refreshBody()));
     }
-    private static JSONObject request(String token,String path,String body)throws Exception{
+    private static JSONObject request(String token,String path,String body,int... http)throws Exception{
         if(!token.matches("[A-Za-z0-9._~-]{16,2048}"))throw new Failure(401);
         HttpsURLConnection conn=(HttpsURLConnection)new URL("https://api.smartthings.com/v1/devices"+path).openConnection();
         try{
@@ -38,7 +38,7 @@ final class Cloud {
                 conn.setFixedLengthStreamingMode(json.length);
                 try(OutputStream stream=conn.getOutputStream()){stream.write(json);}
             }
-            int code=conn.getResponseCode();
+            int code=conn.getResponseCode();if(http.length>0)http[0]=code;
             if(code!=200&&!(body!=null&&code==202))throw new Failure(code);
             try(InputStream in=conn.getInputStream()){
                 ByteArrayOutputStream bytes=new ByteArrayOutputStream();
@@ -80,6 +80,6 @@ final class Cloud {
         return code==0||code>=500?delay(failures+1):0;
     }
     // Static capability names alone never authorize an operation.
-    enum Control { CLEAN, PAUSE, HOME, DIRECTION, SUCTION, MODE, WATER }
+    enum Control { CLEAN, PAUSE, HOME, STOP, DIRECTION, SUCTION, MODE, WATER }
     static boolean canSend(Control control){return false;}
 }

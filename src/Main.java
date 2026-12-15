@@ -58,7 +58,7 @@ public class Main extends Activity {
         if(!ui.pref.getBoolean("guided",false))ui.guide();
         ui.title(root,t("Sobre","About","Información"),19);
         line(root,t("Atalhos exigem validação do estado pelo SmartThings.","Actions require SmartThings validation.","Acciones requieren validación de SmartThings."),14,muted);
-        line(root,t("Versão experimental 0.4  ·  Confirmação antes de mover","Experimental 0.4  ·  Confirm before movement","Experimental 0.4  ·  Confirmar antes de mover"),13,accent);
+        line(root,t("Versão experimental 0.5  ·  Confirmação antes de mover","Experimental 0.5  ·  Confirm before movement","Experimental 0.5  ·  Confirmar antes de mover"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;
@@ -214,6 +214,8 @@ public class Main extends Activity {
             ui.local.setVisibility(View.VISIBLE);ui.local.setText("Wi-Fi · "+msg);
         }});
     }
+    protected void onResume(){super.onResume();panel.foreground(true);}
+    protected void onPause(){panel.foreground(false);super.onPause();}
     protected void onStart(){super.onStart();panel.enter();}
     protected void onStop(){
         if(current!=null)state.setText(t("Sessão pausada","Session paused","Sesión pausada"));

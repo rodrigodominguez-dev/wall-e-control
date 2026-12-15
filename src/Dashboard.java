@@ -76,7 +76,7 @@ final class Dashboard {
         }
         a.setContentView(frame);frame.requestApplyInsets();
         LinearLayout home=pages[0];
-        a.line(home,"WALL-E CONTROL     /     0.4",12,a.accent).setLetterSpacing(.12f);
+        a.line(home,"WALL-E CONTROL     /     0.5",12,a.accent).setLetterSpacing(.12f);
         nickname=title(home,pref.getString("name","Wall-E"),32);
         local=note(home,"");local.setVisibility(View.GONE);
         source=note(home,t("Sem conexão verificada","Connection unverified","Conexión sin verificar"));
@@ -155,6 +155,8 @@ final class Dashboard {
         note(pages[1],t("Token com leitura e execução. Confirme cada teste perto do robô.","Read and execute token. Confirm each test near the robot.","Token de lectura y ejecución. Confirma cada prueba cerca del robot.")+"  r:devices:*  +  x:devices:*");
         group(t("Limpeza","Cleaning","Limpieza"),t("Iniciar","Start","Iniciar"),t("Pausar","Pause","Pausar"),t("Base","Dock","Base"));
         reasons=note(pages[1],"");
+        secondary(pages[1],t("Teste supervisionado","Supervised test","Prueba supervisada")).setOnClickListener(v->a.panel.trials());
+        note(pages[1],t("Com dados antigos, confira o robô pessoalmente. Parar pode encerrar o ciclo.","With old reports, check in person. Stop may end the cycle.","Con datos antiguos, verifica en persona. Detener puede terminar el ciclo."));
         result=note(pages[1],"");
         actions(null,null,false);
         LinearLayout pad=a.box(pages[1]);title(pad,t("Direção","Direction","Dirección"),18);

@@ -21,6 +21,7 @@ final class Reading {
         }
     }
     final Map<String,Item> items=new LinkedHashMap<>();
+    final Set<String> generic=new HashSet<>();
     final Set<String> current=new HashSet<>();
     Instant newest(){
         Instant last=null;
@@ -31,6 +32,8 @@ final class Reading {
     Reading(JSONObject response,Instant now)throws Exception{
         fetched=now;
         JSONObject main=response.getJSONObject("components").getJSONObject("main");
+        JSONObject g=main.optJSONObject(Trial.GENERIC);
+        if(g!=null)for(String cmd:new String[]{"pause","stop"})if(Actions.contains(g,"supportedCommands",cmd))generic.add(cmd);
         JSONObject op=main.optJSONObject(Actions.CAP);
         if(op!=null)for(String cmd:new String[]{"start","pause","goHome"}){
             if(Actions.contains(op,"supportedOperatingStateCommands",cmd)&&(!op.has("supportedCommands")||Actions.contains(op,"supportedCommands",cmd)))current.add(cmd);

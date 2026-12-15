@@ -29,7 +29,7 @@ final class Panel {
     final android.content.SharedPreferences prefs;
     final android.net.ConnectivityManager cm;
     final Handler events=new Handler(Looper.getMainLooper());
-    android.net.Network network;
+    volatile android.net.Network network;
     boolean watching,wantSave;
     long lastHealth,lastScan;
     final android.net.ConnectivityManager.NetworkCallback callback=new android.net.ConnectivityManager.NetworkCallback(){
@@ -46,7 +46,7 @@ final class Panel {
     }
     final Runnable recheck=()->checkNetwork(false);
     void enter(){
-        Monitor.inApp=true;life.visible=true;
+        Monitor.inApp=true;life.visible=true;a.ui.result.setText(receipt());
         if(!watching)try{cm.registerDefaultNetworkCallback(callback);watching=true;}catch(RuntimeException ignored){}
         if(prefs.getBoolean("expired",false)){life.online=cm.getActiveNetwork()!=null;expired();return;}
         life.remembered=a.vault.has("resume");
@@ -73,6 +73,7 @@ final class Panel {
         boolean switched=!Objects.equals(n,network)||ok!=life.online;
         if(!entering&&!switched){if(!ok&&!watching)events.postDelayed(recheck,15000);return;}
         boolean moved=!Objects.equals(n,network);network=n;life.online=ok;
+        if(switched&&consent!=null)consent.dismiss();
         if(moved&&!entering&&a.current!=null)a.stopLocal();
         if(!active()&&!life.remembered&&(moved||lastScan==0||SystemClock.elapsedRealtime()-lastScan>60000)&&a.ui.pref.getBoolean("localSearch",false)&&c!=null&&c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)&&(moved||entering)&&a.scan.isEnabled()){lastScan=SystemClock.elapsedRealtime();a.start();}
         if(!active()&&!life.remembered)return;
@@ -153,46 +154,146 @@ final class Panel {
         if(!life.online||SystemClock.elapsedRealtime()<backoff)return;
         timer.removeCallbacksAndMessages(null);poll(epoch,pat,profile.id,wantSave,0);
     }
-    void command(Cloud.Control action,String title){
-        if(prefs.getBoolean("denied",false)||pending||!life.visible||!active()||!life.online||!Actions.allowed(profile,latest,"ONLINE".equals(healthCode),action,java.time.Instant.now()))return;
-        final int ticket=epoch;
-        final Profile selected=profile;
-        final String token=pat;
-        new AlertDialog.Builder(a).setTitle(title+" · "+selected.label)
-          .setMessage(Actions.route(selected,action)+"\n"+t("O robô pode se mover. Confirme que a área está livre.","The robot may move. Check that the area is clear.","El robot puede moverse. Comprueba el área."))
-          .setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Confirmar","Confirm","Confirmar"),(d,i)->{
-              if(ticket!=epoch||pending||!life.visible||!life.online)return;
-              timer.removeCallbacksAndMessages(null);pending=true;busy(true);
-              executor.execute(()->{
-                  try{
-                      if(ticket!=epoch)return;
-                      boolean online="ONLINE".equals(Cloud.get(token,"/"+selected.id+"/health").optString("state"));
-                      Reading current=new Reading(Cloud.get(token,"/"+selected.id+"/status"),java.time.Instant.now());
-                      String body=Actions.body(selected,current,online,action,java.time.Instant.now());
-                      if(ticket!=epoch)return;
-                      long now=System.currentTimeMillis();
-                      long delta=now-prefs.getLong("commandAt",0);
-                      if(delta>=0&&delta<15000)throw new IllegalStateException();
-                      if(!prefs.edit().putLong("commandAt",now).commit())throw new IllegalStateException();
-                      if(ticket!=epoch)return;
-                      boolean sent=Cloud.execute(token,selected,body);
-                      ui(ticket,()->{commandResult(ticket,sent?t("Pedido aceito. Verifique o robô.","Accepted. Check the robot.","Aceptado. Revisa el robot."):t("Sem confirmação","Unconfirmed","Sin confirmar"));
-                          if(sent&&life.visible&&!a.isFinishing()){
-                              new AlertDialog.Builder(a).setTitle(title)
-                               .setMessage(t("A API aceitou o pedido. Você viu o robô executar a ação?","API accepted. Did you see the robot perform the action?","La API aceptó. ¿Viste la acción física?"))
-                               .setPositiveButton(t("Sim","Yes","Sí"),(box,x)->a.ui.result.setText(title+" · "+t("Confirmado por você","Confirmed by you","Confirmado por ti")))
-                               .setNegativeButton(t("Não","No","No"),(box,x)->a.ui.result.setText(title+" · "+t("Ação não observada","Not observed","Acción no observada")))
-                               .setNeutralButton(t("Não sei","Unsure","No sé"),null).show();
-                          }
-                      });
-                  }catch(Exception failure){ui(ticket,()->{
-                      int code=failure instanceof Cloud.Failure?((Cloud.Failure)failure).code:0;
-                      if(code==401){expired();return;}
-                      if(code==403)prefs.edit().putBoolean("denied",true).apply();
-                      commandResult(ticket,code==403?t("Sem permissão de execução","Execution denied","Sin permiso de ejecución"):t("Comando não confirmado. Verifique o robô.","Unconfirmed. Check the robot.","Sin confirmar. Revisa el robot."));
-                  });}
-              });
-          }).show();
+    volatile boolean focused;
+    volatile int focusEpoch;
+    AlertDialog consent;
+    void foreground(boolean on){
+        focused=on;
+        if(!on){
+            focusEpoch++;
+            if(consent!=null)consent.dismiss();
+        }
+    }
+    String label(Cloud.Control c){
+        switch(c){
+            case CLEAN:return t("Iniciar","Start","Iniciar");
+            case HOME:return t("Base","Dock","Base");
+            case PAUSE:return t("Pausar","Pause","Pausar");
+            default:return t("Parar","Stop","Detener");
+        }
+    }
+    void trials(){
+        if(!active()||pending||!life.online||!"ONLINE".equals(healthCode)||prefs.getBoolean("denied",false)){
+            a.ui.result.setText(t("Verifique a conexão e a autorização. Aguarde a consulta.","Check access and connection. Wait for the current query.","Verifica el acceso y la conexión. Espera la consulta."));return;
+        }
+        LinearLayout box=new LinearLayout(a);box.setOrientation(1);
+        box.setBackgroundColor(a.colorPanel);box.setPadding(a.dp(14),a.dp(8),a.dp(14),a.dp(12));
+        ScrollView list=new ScrollView(a);list.addView(box);
+        AlertDialog menu=new AlertDialog.Builder(a).setTitle(profile.label).setView(list).setNegativeButton(android.R.string.cancel,null).create();
+        for(Cloud.Control c:new Cloud.Control[]{Cloud.Control.CLEAN,Cloud.Control.PAUSE,Cloud.Control.STOP,Cloud.Control.HOME}){
+            Trial.Route route=Trial.route(profile,latest,true,c,java.time.Instant.now());
+            Button b=a.button(box,label(c));
+            b.setEnabled(route!=null);b.setAlpha(route==null?.4f:1f);
+            if(route!=null)b.setOnClickListener(v->{menu.dismiss();confirm(c,label(c),true);});
+            else a.line(box,c==Cloud.Control.PAUSE?t("Pausa indisponível. Parar encerra o ciclo.","Pause unavailable. Stop ends the cycle.","Pausa no disponible. Detener finaliza el ciclo."):t("Confira o estado, o horário e as capacidades.","Check state, time and capabilities.","Verifica estado, hora y capacidades."),13,a.muted);
+        }
+        consent=menu;menu.show();
+    }
+    void command(Cloud.Control action,String title){confirm(action,title,false);}
+    void confirm(Cloud.Control action,String title,boolean supervised){
+        if(!focused||prefs.getBoolean("denied",false)||pending||!life.visible||!active()||!life.online||!"ONLINE".equals(healthCode))return;
+        Profile selected=profile;
+        Trial.Route route=supervised?Trial.route(selected,latest,true,action,java.time.Instant.now()):null;
+        if(supervised?route==null:!Actions.allowed(profile,latest,true,action,java.time.Instant.now()))return;
+        int ticket=epoch,focus=focusEpoch;
+        String token=pat;
+        String path=supervised?route.label():Actions.route(selected,action);
+        String condition=action==Cloud.Control.CLEAN?t("Robô parado e área livre","Robot stationary, area clear","Robot detenido y zona libre"):
+            action==Cloud.Control.HOME?t("Robô fora da base e caminho livre","Robot off dock, path clear","Robot fuera de la base y camino libre"):
+            action==Cloud.Control.STOP?t("Ciclo ativo. Parar pode encerrar a limpeza.","Active cycle. Stop may end cleaning.","Ciclo activo. Detener puede finalizar la limpieza."):
+            t("Limpeza em andamento","Cleaning in progress","Limpieza en curso");
+        LinearLayout form=new LinearLayout(a);form.setOrientation(1);form.setPadding(a.dp(18),0,a.dp(18),0);
+        a.line(form,path,14,a.muted);
+        if(supervised)a.line(form,t("Estado possivelmente antigo. Confira pessoalmente.","State may be old. Check in person.","Datos posiblemente antiguos. Verifica en persona."),15,a.ink);
+        CheckBox nearby=new CheckBox(a);nearby.setTextColor(a.ink);nearby.setText(t("Estou junto deste robô e confirmei","I am beside this robot and checked","Estoy junto a este robot y verifiqué")+" · "+condition);
+        CheckBox access=new CheckBox(a);access.setTextColor(a.ink);access.setText(t("Autorizei execução na Samsung","I granted execution in Samsung","Autoricé ejecución en Samsung")+" (x:devices)");
+        form.addView(nearby);form.addView(access);
+        form.setBackgroundColor(a.colorPanel);
+        long opened=SystemClock.elapsedRealtime();
+        ScrollView fields=new ScrollView(a);fields.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(title+" · "+selected.label).setView(fields)
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Enviar uma vez","Send once","Enviar una vez"),(d,i)->{
+                if(!nearby.isChecked()||!access.isChecked()||!Trial.within(SystemClock.elapsedRealtime(),opened)||ticket!=epoch||focusEpoch!=focus||pending||!focused||!life.online||!life.visible||profile!=selected||prefs.getBoolean("denied",false))return;
+                timer.removeCallbacksAndMessages(null);pending=true;busy(true);
+                long agreed=SystemClock.elapsedRealtime();
+                executor.execute(()->send(ticket,focus,agreed,selected,token,action,supervised,path,title));
+            }).create();
+        consent=dialog;dialog.show();
+        Button yes=dialog.getButton(AlertDialog.BUTTON_POSITIVE);yes.setEnabled(false);
+        CompoundButton.OnCheckedChangeListener toggle=(b,on)->yes.setEnabled(nearby.isChecked()&&access.isChecked());
+        nearby.setOnCheckedChangeListener(toggle);access.setOnCheckedChangeListener(toggle);
+        events.postDelayed(()->{if(dialog.isShowing())dialog.dismiss();},30000);
+    }
+    boolean current(int ticket,int focus,long agreed){
+        return epoch==ticket&&focusEpoch==focus&&focused&&Trial.within(SystemClock.elapsedRealtime(),agreed);
+    }
+    void send(int ticket,int focus,long agreed,Profile selected,String token,Cloud.Control action,boolean supervised,String path,String title){
+        boolean posted=false;
+        int[] http={0};
+        try{
+            if(!current(ticket,focus,agreed))throw new IllegalStateException();
+            String base="/"+selected.id;
+            Profile actual=new Profile(Cloud.get(token,base));
+            if(!Trial.same(selected,actual))throw new IllegalStateException();
+            Reading fresh=new Reading(Cloud.get(token,base+"/status"),java.time.Instant.now());
+            org.json.JSONObject health=Cloud.get(token,base+"/health");
+            if(!"ONLINE".equals(health.optString("state"))||!selected.id.equals(health.optString("deviceId",selected.id)))throw new IllegalStateException();
+            String body;
+            if(supervised){
+                Trial.Route checked=Trial.route(actual,fresh,true,action,java.time.Instant.now());
+                if(checked==null||!checked.label().equals(path))throw new IllegalStateException();
+                body=checked.body();
+            }else body=Actions.body(actual,fresh,true,action,java.time.Instant.now());
+            synchronized(Trial.class){
+                long now=System.currentTimeMillis(),delta=now-prefs.getLong("commandAt",0);
+                if(Trial.duplicate(action,prefs.getString("lastAction",""),delta)){
+                    ui(ticket,()->commandResult(ticket,t("Aguarde 15 s antes de repetir","Wait 15 s before repeating","Espera 15 s antes de repetir")));return;
+                }
+                if(!current(ticket,focus,agreed)||!prefs.edit().putLong("commandAt",now).putString("lastAction",action.name()).commit())throw new IllegalStateException();
+            }
+            if(!current(ticket,focus,agreed)||!Objects.equals(network,cm.getActiveNetwork()))throw new IllegalStateException();
+            posted=true;
+            String status=Trial.status(Cloud.execute(token,actual,body,http));
+            record(action,http[0],status);
+            ui(ticket,()->{
+                commandResult(ticket,receipt());
+                if(focused&&!a.isFinishing()&&focusEpoch==focus)observe(title);
+            });
+        }catch(Exception e){
+            int code=e instanceof Cloud.Failure?((Cloud.Failure)e).code:http[0];
+            boolean sent=posted;
+            if(sent)record(action,code,"UNKNOWN");
+            if(code==403&&sent)prefs.edit().putBoolean("denied",true).apply();
+            ui(ticket,()->{
+                if(code==401){expired();return;}
+                String msg=code==403?t("Acesso negado. Confira as permissões.","Access denied. Check permissions.","Acceso denegado. Revisa los permisos."):
+                    sent?t("Resposta incerta. Confira o robô.","Uncertain response. Check robot.","Respuesta incierta. Verifica el robot."):
+                    t("Não enviado. Verifique dispositivo, conexão e estado.","Not sent. Check device, connection and state.","No enviado. Revisa el dispositivo, conexión y estado.");
+                commandResult(ticket,(sent?receipt():code>0?"HTTP "+code:"")+" · "+msg);
+                if(sent&&code==0&&focused&&focusEpoch==focus)observe(title);
+            });
+        }
+    }
+    void record(Cloud.Control action,int code,String status){
+        prefs.edit().putString("attempt",action.name()+" · HTTP "+(code==0?"?":code)+" · "+status)
+            .putLong("attemptAt",System.currentTimeMillis()).putInt("seen",0).apply();
+    }
+    String receipt(){
+        if(!prefs.contains("attempt"))return "";
+        int seen=prefs.getInt("seen",0);
+        return Reading.date(java.time.Instant.ofEpochMilli(prefs.getLong("attemptAt",0)))+"\n"+prefs.getString("attempt","")+"\n"+
+            (seen==1?t("Você confirmou a ação","Confirmed by you","Confirmado por ti"):seen==2?t("Você não viu a ação","You did not see it","No observaste la acción"):t("Sem confirmação física","Not physically confirmed","Sin confirmación física"));
+    }
+    void observe(String title){
+        long stamp=prefs.getLong("attemptAt",0);
+        new AlertDialog.Builder(a).setTitle(title)
+            .setMessage(receipt()+"\n"+t("Você viu o robô executar a ação?","Did you see the robot perform the action?","¿Viste al robot ejecutar la acción?"))
+            .setPositiveButton(t("Sim","Yes","Sí"),(d,w)->observed(stamp,1))
+            .setNegativeButton(t("Não","No","No"),(d,w)->observed(stamp,2))
+            .setNeutralButton(t("Não sei","Unsure","No sé"),null).show();
+    }
+    void observed(long stamp,int seen){
+        if(prefs.getLong("attemptAt",0)==stamp){prefs.edit().putInt("seen",seen).apply();a.ui.result.setText(receipt());}
     }
     void commandResult(int id,String result){
         a.ui.result.setText(result);message(result);android.widget.Toast.makeText(a,result,android.widget.Toast.LENGTH_LONG).show();
@@ -291,7 +392,7 @@ final class Panel {
                         dialog.dismiss();
                         if(id!=epoch)return;
                         bind(profiles.get(new ArrayList<>(devices.keySet()).get(n)),token,save);
-                        prefs.edit().putBoolean("denied",false).putBoolean("paused",false).putBoolean("expired",false).apply();
+                        prefs.edit().remove("attempt").remove("attemptAt").remove("seen").putBoolean("denied",false).putBoolean("paused",false).putBoolean("expired",false).apply();
                         synchronized(Vault.class){a.vault.remove("resume","last","selected");if(!save)a.vault.remove("cloud");for(int j=0;j<4;j++)prefs.edit().remove("shown"+j).apply();}
                         a.ui.select(0);
                         if(profile.capabilities.contains("robotCleanerWaterLevel"))a.ui.water.setText(t("Água · declarada, controle bloqueado","Water · reported, controls locked","Agua · declarada, control bloqueado"));
