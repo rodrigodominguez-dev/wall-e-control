@@ -1,3 +1,34 @@
+# Beta 0.5 · Controle supervisionado
+
+O usuário observou 99% de bateria e bloqueios por dados antigos na 0.4. O perfil descrito é compatível com a rota antiga. A seleção real ocorre com os dados do dispositivo e independe dessa hipótese.
+
+## Política implementada
+
+Os controles comuns mantêm os limites de 45 segundos para a consulta e cinco minutos para o atributo. O teste em Controle é por ação e nunca fica ligado. Permite atributos antigos com data válida quando a consulta tem até 90 segundos. A confirmação presencial expira após 30 segundos. O envio exige nova consulta de perfil, estado e saúde ONLINE dentro de 30 segundos após confirmar. Verifica ID, nome, conjunto de capacidades, rota, rede ativa e permanência em primeiro plano. Alterações de rede, sessão ou foco invalidam a tentativa antes do envio. Uma solicitação já transmitida não pode ser retirada.
+
+| Perfil | Rota supervisionada |
+|---|---|
+| robotCleanerOperatingState | start, pause ou goHome somente na lista atual e na lista geral quando presente |
+| robotCleanerMovement com robotCleanerCleaningMode | setRobotCleanerCleaningMode(auto) ou setRobotCleanerCleaningMode(stop) para o perfil compatível |
+| robotCleanerMovement | setRobotCleanerMovement(homing) para retorno |
+| operationalState em aspirador compatível | pause ou stop se supportedCommands declarar o comando e o estado permitir |
+
+A escolha de auto pode apenas mudar o modo. O valor pause em movimento não é autorização para escrever esse valor. A parada é separada. Não há tentativas alternativas automáticas. O intervalo de 15 segundos para repetir a mesma ação não impede tentar parar após iniciar.
+
+A aplicação valida acesso de leitura, recusa anterior e declaração de execução pelo operador. Não foi identificado um método oficial de testar previamente o escopo de execução de um PAT sem realizar operação. A Samsung autoriza o POST. HTTP 401 exige renovação. HTTP 403 no comando impede outro envio até reconexão. A tela registra hora, ação, HTTP, estado da API em lista restrita e resposta do operador para a última tentativa. UNKNOWN representa resposta ausente ou não reconhecida. Nem ACCEPTED nem COMPLETED atestam movimento. A observação é manual.
+
+## Comunicação direta
+
+A documentação comunitária B8 descreve work_status, battery_percent e tempo de trabalho. Isso não confirma compatibilidade do subtipo 2 OEM. Não foi identificado fluxo oficial de emissão de Token e Key V3 para este modelo pelo SmartThings. A descoberta e o teste local com credenciais próprias permanecem disponíveis. Bateria e estado exibidos continuam vindo da nuvem. Firmware e pareamento não são modificados.
+
+## Validação
+
+218 verificações Java locais (13 + 26 + 27 + 72 + 80) com dados controlados. Cobrem atributos antigos, estados inseguros, dispositivo diferente, limites de confirmação, recusa de duplicação, argumentos e respostas. Comparados nomes do cofre, preferências e pacote. Verificada assinatura v2 e mesmo certificado da 0.4, versionCode 4 para 5. Compilação local conforme README. Sem envio real de comandos ou teste instrumental no celular. Confirmar no Galaxy a atualização, sessão, interrupção por bloqueio e execução física de cada rota.
+
+[SmartThings](https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference) · [Permissões](https://developer.smartthings.com/docs/getting-started/authorization-and-permissions) · [Referência B8](https://github.com/wuwentao/midea_ac_lan/blob/main/doc/B8.md) · [Discussão B8](https://github.com/midea-lan/midea-local/discussions/238)
+
+---
+
 # Beta 0.4 · Evidências e limites
 
 ## Controles
