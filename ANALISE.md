@@ -1,3 +1,59 @@
+# Beta 0.6 · Relatório de integração
+
+## Resultado físico documentado
+
+Na Beta 0.5 às 20h01min13s o usuário solicitou STOP. HTTP 200, ACCEPTED e robô continuou andando. Resultado físico informado pelo proprietário **não executado**. A rota não estava registrada na 0.5. Não é possível atribuir com certeza a falha ao adaptador, à nuvem OEM, à ausência de entrega ou à interpretação do modo. A 0.6 registra a rota, status HTTP, resposta normalizada, ausência de confirmação direta e observação manual. Após a tentativa, faz leituras de estado, nunca repete o POST de atuação. Uma atualização de atributo não comprova causalidade. A operação stop pode representar modo de limpeza em perfis antigos.
+
+## Arquitetura e matriz
+
+| Fonte | Identificação e acesso | Leitura | Atuação |
+|---|---|---|---|
+| Wi-Fi local | Protocol usa descoberta UDP e V3 em TCP 6444 com par próprio do aparelho | LocalStatus consulta única B8 legado somente após autenticação, integridade, identidade e formato conferidos. Interpretação experimental | Bloqueada sem perfil comprovado |
+| Fabricante | mSmart, consulta direta e MQTT são candidatos | Sem API OEM autorizada para este aplicativo | Não habilitada |
+| SmartThings | Profile e Cloud com token do proprietário | Reading distingue consulta, movimento e bateria | Trial exige confirmação, saúde, identidade e compatibilidade. start, pause, goHome ou alternativas conforme matriz da 0.5 |
+
+A descoberta e a consulta local funcionam sem chamar SmartThings. Não há troca de transporte para reenviar comandos. Uma leitura B8 experimental é apresentada separadamente. A seleção automática como fonte principal aguarda a confirmação do formato do subtipo. O socket da leitura é encerrado ao terminar. O diagnóstico local mostra fase, latência, horário e reconexões. O teste de autenticação sem leitura mantém a política de reconexão limitada. A nuvem opcional mantém seu próprio ciclo.
+
+## Comparativo de configuração e autenticação
+
+tools/wifi_evidence.py e tools/compare_oem.py fazem inventário estático sem extrair segredos. No POWERbot-E, res/zS.xml tem o texto robot_b8_xxxx. Referências candidatas a robot em APTransDataViewModel.configWifi e a midea_ em APRobotWifiTipsActivity.queryRobotApConnect indicam tratamento pelo aplicativo. MSDeviceApConfigParams expõe parâmetros de AP e roteador. MSDeviceDirectConnection contém consulta de autenticação, início de autorização e escuta de estado. libmsmart.so arm64 tem referências a Lua. No SmartHome analisado não há .so embutida. DEX contém mSmart, APConfig, referências a configuração BLE e Paho. Os nomes de assets com b8 incluem trechos de hashes. Nada disso prova igualdade de SDK ou regras de vínculo. Não foi determinado o filtro exato do prefixo completo no SmartHome. O sufixo B8 e o subtipo não identificam sozinhos i5, i5 SR, i5C, ConnectGyro ou VR05R5050WK/AZ.
+
+A referência pública Midea LAN requer conta proprietária compatível à qual o aparelho já esteja vinculado para a obtenção das credenciais. O vínculo POWERbot-E ou SmartThings não comprova essa autorização. Não foi comprovado fornecimento de Token/Key pelo AP. Sem credenciais V3, avançar com autorização oficial do fabricante para o OEM ou integração autorizada de conta já vinculada. Não migrar o pareamento. A consulta B8 implementada em Java segue o formato público de consulta legado. Não se importou código dos APKs ou de bibliotecas de terceiros.
+
+[Referência de conta Midea](https://github.com/wuwentao/midea_ac_lan) · [Formato B8](https://github.com/midea-lan/midea-local/blob/main/midealocal/devices/b8/message.py) · [Transporte](https://github.com/midea-lan/midea-local/blob/main/midealocal/packet_builder.py)
+
+## Verificações finais e roteiro físico
+
+253 verificações Java, incluindo 16 adicionais de sessão e quadros B8 em laboratório. Cobrem assinatura de sessão, identidade divergente, integridade, resposta truncada e limites de bateria. Nenhum teste de laboratório comprova compatibilidade OEM. Mesmo pacote, certificado e cofre da 0.5. No Galaxy testar atualização, retomada, bloqueio de tela, perda e retorno do Wi-Fi, descoberta sem dados móveis e recuperação após reinicialização normal quando ocorrer. Com credenciais autorizadas, comparar leitura direta com o aparelho parado e depois em movimento pelo original. Sem credenciais testar somente descoberta. Validar comandos individualmente, em área livre, sem repetir o STOP que falhou. Anotar rota, hora e efeito. Não houve captura de rede nem execução física nesta compilação.
+
+---
+
+# Beta 0.6 · Telemetria e validade dos dados
+
+## Evidência física da 0.4
+
+Em 15/12/2026 o usuário viu o robô em limpeza enquanto a tela mostrava carregando e 99%. Entre o último registro exibido às 19h29min53s e a consulta às 19h58min12s passaram 1.699 segundos. O teste confirma divergência do movimento. Ele não determina a porcentagem real nem mede a latência completa. O horário agregado podia vir de outro atributo.
+
+## Causa identificada e hipóteses
+
+A tela antiga mantinha o último valor no destaque mesmo vencido. Também priorizava movimento sem comparar sua data com a operação. A 0.6 escolhe o registro recente mais novo entre movimento e operação, reavalia a validade no vencimento sem chamar a rede e trata a bateria à parte. Cache e dispositivo sem saúde online confirmada não alimentam o destaque. O histórico conserva a origem e a hora. A chegada de bateria sozinha não confirma atualização de movimento.
+
+O GET de status consulta a nuvem. O comando refresh só é oferecido se declarado e exige consentimento. Uma aceitação não prova resposta do robô. A tela volta a consultar automaticamente. Para distinguir falha de consulta de ausência de novo evento, comparar dois diagnósticos com o app aberto. statusReads crescente com robotCleanerMovement age_s crescente indica que a nuvem continuou retornando um registro antigo. refresh indica a aceitação ou o avanço do estado. Se statusReads não crescer, verificar conectividade, sessão, pausa e recuo após falha. Não foi demonstrado se a origem do atraso está no equipamento, na integração OEM ou na plataforma SmartThings.
+
+## Transporte e eventos
+
+Nova inspeção estática nos DEX encontrou referências a Eclipse Paho, MqttClient e MqttCallback nos dois aplicativos. POWERbot-E contém Country.getMqttBroker, MqttDao.createCert, MSmartSDK.handlePushMessage, MSDeviceDirectConnection.queryAuthStatus, queryDeviceStatus e addStatusChangeListener. Essas referências não identificam o transporte em uso nesta unidade. Não se confirmou tópico MQTT, formato de evento ou concessão de credenciais para clientes externos. Uma referência a getDeviceToken não demonstra equivalência com o par local V3. Não houve captura do tráfego físico nem uso de segredos dos aplicativos. A leitura local requer credenciais V3 do usuário. O subtipo 2 ainda precisa de validação de consulta e resposta antes do uso como fonte.
+
+O SmartThings oferece eventos por assinatura com integração registrada e webhook. Um receptor externo e sua autorização ainda não estão configurados. Eventos não recuperam uma alteração que a integração OEM nunca publicou. Não foi criado serviço externo ou contratado recurso pago.
+
+[Eventos SmartThings](https://developer.smartthings.com/docs/service-integrations/subscribe-to-events) · [Fluxo de autorização](https://developer.smartthings.com/docs/service-integrations/architecture-and-auth-flow) · [Capacidades](https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference) · [B8](https://github.com/wuwentao/midea_ac_lan/blob/main/doc/B8.md)
+
+## Validação
+
+Na etapa inicial foram 237 verificações locais incluindo 19 novas de validade, diferença de 1.699 segundos, atualização isolada da bateria e vencimento com relógio controlado. Mesma assinatura da 0.5 e versão 6. A instalação e a observação do movimento real continuam pendentes. Nenhum comando foi enviado ao equipamento durante a compilação e os testes.
+
+---
+
 # Beta 0.5 · Controle supervisionado
 
 O usuário observou 99% de bateria e bloqueios por dados antigos na 0.4. O perfil descrito é compatível com a rota antiga. A seleção real ocorre com os dados do dispositivo e independe dessa hipótese.
