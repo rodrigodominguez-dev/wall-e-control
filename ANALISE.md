@@ -1,3 +1,35 @@
+# Beta 0.4 · Evidências e limites
+
+## Controles
+
+A Beta 0.3 não enviava os três comandos. Vincular uma conta não demonstrava permissão de execução. A 0.4 lê o perfil main, status e saúde. Requer ONLINE, consulta de até 45 segundos, estado relevante de até cinco minutos e nova consulta antes do envio. O controle pode ficar visualmente disponível entre consultas e o toque é revalidado. O intervalo mínimo entre tentativas de comando é de 15 segundos. HTTP 401 pede renovação e 403 no teste bloqueia novos comandos até reconectar. O aplicativo não consegue ampliar o escopo de um PAT. O servidor decide a autorização. A resposta da API e a observação física do usuário são distintas.
+
+| Perfil anunciado | Condição para teste | Operação |
+|---|---|---|
+| robotCleanerOperatingState | supportedOperatingStateCommands inclui a ação, supportedCommands também se presente, estado coerente | start, pause ou goHome |
+| robotCleanerMovement sem perfil operacional moderno | cleaning, pause ou idle | setRobotCleanerMovement(homing) |
+| Movimento e robotCleanerCleaningMode sem perfil moderno | idle ou charging e modo stop | setRobotCleanerCleaningMode(auto), teste de modo automático sem garantia de início |
+
+O perfil moderno tem precedência. Nenhuma tentativa alternativa automática. stop não equivale a pause. O perfil particular deste aparelho precisa ser confirmado no diagnóstico da 0.4. Não houve chamada de controle ao robô físico. O último valor pode continuar antigo mesmo depois de refresh. Não inferir a bateria de um ícone.
+
+## Transporte e autenticação
+
+tools/telemetry.py consultou vocabulário fixo nos DEX dos dois APKs originais. Ambos contêm queryAuthStatus, queryDeviceStatus, getControlCmdWithParam e mapData. Somente o SmartHome apresentou neste recorte cleanMode, fanSpeed, goHome, waterLevel, waterTank e zigzag. Correspondência textual não identifica um comando B8 ou comprova capacidade. O subtipo 2 foi informado por descoberta no aparelho. Não há parâmetros confirmados para envio local, dados de sensores, área, duração ou percurso. Descoberta e teste de autenticação V3 com credenciais fornecidas não dão telemetria. A nuvem continua necessária para as leituras. Nenhum segredo foi extraído.
+
+## Testes locais e testes pendentes
+
+137 verificações Java (13 + 25 + 27 + 72) com respostas de teste e relógio controlado. Incluem retomada após 1, 5 e 15 minutos, mudanças de visibilidade e rede, expiração, limites de idade, alertas e seleção de comandos. Verificados estaticamente nomes do cofre e preferências, pacote e ausência de chamadas diretas de log. APK verificado com o mesmo certificado da 0.3. Não houve emulador ou celular conectado.
+
+No Galaxy S25 Ultra, testar atualização preservando nome, tema e cofre. Selecionar uma vez e minimizar por 1, 5 e 15 minutos. Bloquear, desbloquear, fechar e abrir. Desativar e restaurar Wi-Fi, alternar com dados móveis. Verificar nova consulta sem comando repetido, ausência de alerta falso, retomada após token inválido e efeito físico de cada ação. Medir consumo de bateria, dados e memória no aparelho e comportamento do JobScheduler em repouso. Esses resultados continuam pendentes.
+
+## Beta 0.5
+
+Priorizar relatório real de capacidades, integração OAuth registrada com retorno autorizado e renovação segura, widget com dados datados e confirmação, eventos de manutenção e fim de ciclo com semântica comprovada. Investigar canal local autorizado, prioridade local com alternativa de nuvem, sucção, água, direção e mapas. Validar Android 17 e permissão de rede local ao elevar target. Antes da loja, revisar identidade, política de privacidade, assinatura de produção, testes instrumentados e AAB.
+
+[Capacidades SmartThings](https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference) · [Escopos](https://developer.smartthings.com/docs/service-integrations/app-setup) · [OAuth](https://developer.smartthings.com/docs/service-integrations/token-management) · [Agendamento Android](https://developer.android.com/reference/android/app/job/JobInfo.Builder) · [Rede local](https://developer.android.com/privacy-and-security/local-network-permission)
+
+---
+
 # Beta 0.3 • Evidências e limites
 
 O usuário confirmou a descoberta e a consulta na 0.2. O aplicativo original indicou carregamento e zigue-zague. O registro da nuvem indicou 57%, automático e horário do dia anterior. Não houve medição independente da carga. Há três explicações a distinguir no teste físico: atraso no envio, permanência da data da última mudança de valor e diferença semântica entre modo geral e padrão de trajetória. Não há base para converter automático em zigue-zague.

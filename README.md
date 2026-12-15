@@ -1,30 +1,28 @@
-# Wall-E Control • Beta 0.3
+# Wall-E Control · Beta 0.4
 
-Cliente Android experimental para diagnóstico do POWERbot-E VR5000. Android 9 ou superior. O APK desta release usa o pacote dev.reviva.robot.beta e o certificado da 0.2. O versionCode passou de 2 para 3. Instale sobre a 0.2 sem redefinir o aspirador. Preserve o aplicativo original. Se houver erro de assinatura, interrompa a instalação e confira a origem.
+Aplicativo Android experimental para o Samsung POWERbot-E VR05R5050WK/AZ. Projeto independente, sem anúncios, pagamentos ou alterações de firmware.
 
-## Primeiro uso
+[APK da Beta 0.4](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.4-beta/Wall-E-0.4.apk) · pacote dev.reviva.robot.beta · versão 4 · API 28 a 35 como mínimo e alvo, respectivamente.
 
-1. No assistente, escolha SmartThings se o dispositivo já estiver vinculado. Em Ajustes, use o token pessoal da Samsung com leitura de dispositivos. O botão Usar salvo aparece se o armazenamento opcional já tiver sido usado. Nunca envie tokens em capturas ou mensagens.
-2. Selecione o aspirador. O nome da conta aparece junto à origem da leitura. O apelido do painel é editável e não altera o cadastro na Samsung.
-3. Compare o estado com o POWERbot-E. Confira a data e a hora de cada registro no fuso do telefone. Um valor de bateria com data antiga pode estar correto ou desatualizado. O aplicativo não presume qual das duas situações ocorreu.
-4. Consultar servidor lê o estado disponível. Atualizar agora pode pedir uma nova leitura se o dispositivo declarar refresh no componente main. O aplicativo solicita confirmação antes do envio. A Samsung pode exigir permissão de execução, mais ampla que a leitura. A leitura simples continua disponível sem essa permissão.
-5. Após solicitação aceita, observe se algum registro avançou. Uma nova data de movimento não atualiza a idade da bateria. Compartilhe apenas o texto do resultado e as datas sem identificadores.
-6. Na aba Controle, confira as capacidades declaradas pela conta. Nenhum comando de limpeza ou movimento está ativo. Histórico de limpeza e agendamentos estão previstos para versões futuras.
-7. Em Ajustes, escolha nome, tema ou idioma. Mudanças de aparência recriam a tela e encerram as consultas. O diagnóstico avançado mantém a busca local e a autenticação V3 separadas da nuvem.
+## Instalação e primeiro teste
 
-## Leitura e segurança
+1. Abra o link no Chrome conectado à conta com acesso ao repositório privado. Atualize a 0.3 diretamente. Não desinstale nem limpe os dados.
+2. Em Ajustes, consulte o SmartThings. Use “Usar salvo” se o token ainda estiver válido ou marque “Salvar no dispositivo”. Escolha o aspirador uma vez. A versão anterior não persistia a seleção da nuvem.
+3. Para comandos, confira leitura e execução no [portal Samsung](https://account.smartthings.com/tokens). Os escopos r:devices:* e x:devices:* abrangem todos os dispositivos acessíveis. Prefira restringir ao robô quando possível. Para trocar o token, pare as consultas e informe o novo no aplicativo. Nunca envie tokens no diagnóstico. Um token já emitido não pode ganhar privilégios pelo aplicativo.
+4. Abra Controle. Confira o motivo em cada linha. Puxe a tela inicial para consultar ou use Atualizar para pedir refresh quando disponível. Um horário novo de consulta não torna novo o estado antigo.
+5. Perto do robô, com área livre, teste um comando permitido por vez. Confira o nome e a operação antes de confirmar. Informe se observou a ação. Se houver dúvida, verifique o robô antes de outro teste. Não há reenvio automático.
+6. Para investigar bloqueios, use Ajustes → Compartilhar diagnóstico. O texto inclui indicadores técnicos e uma lista limitada de capacidades e comandos, sem identificadores pessoais, credenciais ou respostas brutas.
 
-- Dados SmartThings consultados a cada 15 segundos em primeiro plano. A saúde é consultada na primeira leitura e a cada quatro ciclos. Online indica a avaliação do serviço. Não prova atualidade dos atributos. Horários inválidos, ausentes ou futuros ficam incertos. Mais de 300 segundos caracteriza registro antigo por decisão deste cliente. Nenhum registro da nuvem é classificado como tempo real.
-- Somente a solicitação explícita de refresh usa POST, limitada a uma por minuto durante a sessão. Não há reenvio automático desse comando. O cliente lê de novo após quatro segundos e compara os carimbos recebidos. Falhas transitórias das leituras têm nova tentativa em 30, 60 e 120 segundos. Um 429 suspende tentativas de leitura por 120 segundos. A seleção inicial requer nova tentativa manual em caso de erro. A lista é limitada à primeira página de 200 dispositivos.
-- Credenciais opcionais ficam protegidas por AES-GCM e Android Keystore. A ação de apagar credenciais remove os dados locais e a chave, sem revogar o PAT no site. O PAT não substitui o par V3. O token V3 segue diretamente ao IP selecionado sem TLS. Confira o endereço no roteador antes de autenticar em uma rede confiável. A descoberta não verifica a identidade.
-- O canal local mantém o TCP após validar a resposta V3 e tenta até três reconexões na mesma rede e endereço. Ao sair da tela do aplicativo, nova busca ou troca de rede, a sessão é encerrada. Não há leitura local de bateria nem obtenção automática de segredos. O aplicativo não altera o pareamento ou firmware.
+## Sessão e recursos
 
-## Implementação e testes
+Sair suspende o ciclo da tela. Voltar reavalia a rede e a sessão. Parar consultas é uma pausa voluntária persistente. O cofre usa AES-GCM com Android Keystore. A consulta normal ocorre a cada 30 segundos, com redução de frequência para dados antigos, rede com franquia e dispositivo offline. A confirmação de atualização usa intervalo menor temporariamente. A perda de internet do telefone é diferente de um robô offline.
 
-Dashboard e Art usam Views, Canvas, temas, transições e WindowInsets com design inspirado no Material 3. Não há dependência da biblioteca Material Components. Profile concentra as capacidades, Reading interpreta horários e estados, Cloud limita as operações remotas, Panel coordena a sessão, Protocol trata a descoberta B8 e Vault protege os dados locais. Novos perfis devem validar o modelo e a semântica dos comandos antes de liberar escrita.
+Monitoramento opcional com JobScheduler em rede sem franquia, bateria não baixa e intervalo solicitado de 30 minutos. O Android pode adiar ou suspender o trabalho. Reabra após reiniciar o celular ou forçar parada. O monitor não mantém um socket V3. Alertas opcionais dependem de permissão e leituras observadas. Bateria até 20%, offline, erro literal e conclusão explícita podem gerar alertas. A integração pode nunca fornecer esses estados, sobretudo completed. Retorno à base não prova conclusão.
 
-65 verificações locais com entradas de laboratório. Test.java verifica o protocolo (13), CloudTest.java cobre filtragem, limites e políticas (25) e ReadingTest.java verifica horários, tradução e refresh (27). Para os testes de nuvem adicione uma implementação funcional de org.json ao classpath. Usamos layoutlib local. Os testes não autenticam na conta real. A instalação da 0.3, a renderização no celular e o comportamento dos provedores aguardam teste físico.
+## Engenharia e validação
 
-Para compilar com SDK 35, build-tools 35.0.0 e JDK 17, execute bash build.sh. O workflow manual inclui somente a suíte de protocolo e usa assinatura descartável. Não use o APK do workflow para atualizar a instalação assinada. A release foi compilada localmente com Java 21, layoutlib, declaração de compilação para SDK_INT fora do APK, D8 e ferramentas offline. tools/check.py valida a integridade do pacote offline e tools/update_check.py compara os dois APKs. Nunca envie material de assinatura para o GitHub.
+Session controla a retomada. Panel coordena as consultas. Profile, Reading e Actions restringem operações. Monitor e Alerts tratam consultas e avisos opcionais. Vault protege credenciais. Protocol e Main tratam o teste local. Veja [análise e plano de validação](ANALISE.md).
 
-SHA-256 do APK 58c01cf944be71bd6a72020fe09362c5ab2e35175a89134131bca3f749d1f155
+O fluxo manual de Actions executa build.sh com SDK 35 e gera uma chave de teste descartável. Não instale esse artefato sobre uma beta. A distribuição assinada usa chave externa ao repositório. Nesta entrega foram usados JDK 21, layoutlib do Android Studio com declarações auxiliares de compilação para Build.VERSION e JobService, D8, tools/pack.py e tools/Sign.java. Nenhuma dessas declarações é empacotada. tools/check.py verifica integridade e assinatura v2 e tools/update_check.py compara certificados e versão. Os testes Java usam as classes org.json executáveis do layoutlib. A execução local abrange Test, CloudTest, ReadingTest e SessionTest. O fluxo manual padrão roda apenas Test.
+
+SHA-256 do APK 61a5a6b737e1dc1610f05cfaa0309f94bb3826ec9771166d2bdbf1c5d581a6f3
