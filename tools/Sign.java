@@ -33,7 +33,7 @@ public class Sign {
    byte[] size=join(i(pair.length+24),i(0));
    byte[] block=join(size,pair,size,"APK Sig Block 42".getBytes("US-ASCII"));
    System.arraycopy(i(cd+block.length),0,z,e+16,4);
-   Files.write(Paths.get("outputs/Wall-E-0.5.apk"),join(Arrays.copyOf(z,cd),block,Arrays.copyOfRange(z,cd,z.length)));
+   Files.write(Paths.get("outputs/Wall-E-0.6.apk"),join(Arrays.copyOf(z,cd),block,Arrays.copyOfRange(z,cd,z.length)));
  }
 }
 
