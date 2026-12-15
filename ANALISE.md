@@ -1,3 +1,62 @@
+# Beta 0.7 · Samsung POWERbot-E VR05R5050WK/AZ
+
+## Limite atual
+
+Descoberta automática e teste TCP não precisam de acesso à nuvem. O teste conecta e fecha a porta do único candidato compatível sem transmitir dados da aplicação. Não há prova de identidade nessa etapa. A família robot_b8, V3, subtipo 2 e TCP 6444 formam o perfil observado neste aparelho. A identificação é provável. O nome exato, a equivalência com i5 SR e a variante de telemetria não podem ser determinados pelo prefixo.
+
+O proprietário confirmou que o robô só está vinculado ao POWERbot-E e ao SmartThings. Não há vínculo conhecido na Midea. A documentação Samsung descreve o login POWERbot-E e o vínculo de parceiro no SmartThings. Não foi encontrada delegação oficial dessa sessão a um cliente LAN de terceiros. Preservamos o cadastro e a rede doméstica. Não há reprovisionamento de rede, login não oficial, instalação do Valetudo ou recuperação de chaves de outros aplicativos.
+
+## Comparação dos fluxos
+
+| Etapa | Samsung POWERbot-E | Midea e referências | Decisão no Wall-E |
+|---|---|---|---|
+| Rede | Samsung documenta robot_b8_xxxx. res/zS.xml exibe esse exemplo. APRobotWifiTipsActivity.queryRobotApConnect e APTransDataViewModel.configWifi referenciam ProductBean.getSsidPre. | midea_b8 relatado na avaliação de 04/06/2021 e em dispositivos da família. A análise do SmartHome não isolou um filtro literal completo. | Busca LAN primeiro. Lista opcional dos prefixos observados recentemente pelo Android, sem armazenar SSID ou trocar de rede. |
+| Modelo | Configuração pela ficha do produto e parâmetros de AP. | Família B8 inclui variantes legada e moderna. Nome comercial não decide o formato. | Apenas robot_b8, V3, subtipo 2, TCP 6444 participa da prova TCP automática. Múltiplos candidatos impedem seleção silenciosa. |
+| Proprietário | LoginViewModel.login3X indica AccountService.loginWithAccount. authVerifyCode, callWithLoginId e updateDeviceToken fazem parte da superfície do SDK. FirebaseMessaging.getToken também aparece. | O config_flow de Midea AC LAN separa login na nuvem, obtenção das chaves por aparelho e teste de conexão local. | Nenhum token de notificação, login ou SmartThings é tratado como chave V3. |
+| Configuração e vínculo | MSDeviceConfigManager expõe métodos de início, retomada e parada. MSmartUserDeviceManager contém activeDevice, getDeiceBindInfo, getDeviceUserList e confirmDeviceInvitation. | SmartHome contém referências a APConfig, BLE e mSmart. As credenciais de um serviço não provam vínculo no outro. | Reutiliza o Wi-Fi já configurado. Não envia senha, solicita transferência ou convida usuários. |
+| Sessão | MSDeviceDirectConnection inclui getBindCode e getConnectionType como referências, além de consulta de autorização. Há referências BLE na mesma área. | TCP V3 no Midea Local exige credenciais por aparelho e sessão validada. | Conexão testada sem credenciais primeiro. Para ler, exige par local autorizado, verifica resposta e deriva sessão efêmera. Cofre Keystore com gravação opcional após sucesso. |
+| Estado e atuação | Consulta de estado, analyseStatus, getControlCmdWithParam, bibliotecas Lua e mSmart sugerem conversão por perfil. | Midea Local e Valetudo concordam com os offsets de leitura da variante legada. Valetudo opera em arquitetura distinta. | Só consulta B8 de leitura. Nenhum comando de movimento local sem perfil e validação física. |
+| Eventos | Paho, getMqttBroker, handlePushMessage e addStatusChangeListener são indícios de múltiplas rotas. | Há MQTT no SmartHome e uma ponte MQTT no Valetudo. Não se demonstrou um broker Samsung acessível a terceiros. | Reconhece evento legado se recebido durante a leitura. Não assina tópicos OEM nem anuncia eventos em tempo real. |
+
+A análise de referências de DEX em tools/wifi_evidence.py é um índice de candidatos. Pode haver falsos positivos ao percorrer as instruções. O DEX principal do SmartHome examinado contém apenas três definições de classe no índice padrão, apesar do grande volume de texto. Não se conclui ausência de recursos pela falta de referências. As etapas acima são reconstrução estática apoiada por documentação pública, sem captura da sessão do usuário. Termos como BindCode e DeviceToken não comprovam o fornecimento de Token e Key V3.
+
+## Identificação do formato
+
+Protocol trata a descoberta e a autenticação. LocalStatus abre o envelope V3 e valida tamanho, assinatura da sessão, integridade interna, identificador do aparelho, família e soma de verificação. Em seguida reconhece o formato observado. Não se enviam comandos alternativos em caso de formato desconhecido.
+
+| Resposta | Estado e bateria no corpo, base zero | Diagnóstico |
+|---|---|---|
+| Consulta 32 01 | 2 e 12 | LEGACY_3201 |
+| Evento 42 | 1 e 11 | LEGACY_42_EVENT |
+| AA 01 | sem interpretação | AA01_UNSUPPORTED |
+| Outro B8 válido | sem interpretação | UNKNOWN_B8 |
+
+O valor de bateria deve estar entre 0 e 100 e o código de estado dentro da tabela conhecida. A classificação descreve o quadro recebido, não certifica o firmware. Sem reply autenticado, o formato continua UNVERIFIED. O monitoramento opcional em primeiro plano faz consultas a cada 30 segundos por até dez minutos e limita reconexões na mesma rede. A troca de rede exige nova autorização da sessão. A identificação local não depende de SmartThings. Os controles da nuvem continuam separados.
+
+## Licenças e fontes
+
+A implementação é Java própria. Não foram incorporados código OEM, imagens, bibliotecas ou trechos dos repositórios de referência. Os projetos Midea Local e Midea AC LAN indicam MIT e o Valetudo indica Apache-2.0. Foram consultados os formatos e as diferenças de arquitetura. Não se instalou Valetudo. A discussão 238 relata dificuldades com B8. O assunto de 364 é TSmartLife, não uma autorização para Samsung.
+
+- https://github.com/midea-lan/midea-local
+- https://github.com/midea-lan/midea-local/discussions/238
+- https://github.com/wuwentao/midea_ac_lan
+- https://github.com/wuwentao/midea_ac_lan/blob/main/doc/B8.md
+- https://github.com/wuwentao/midea_ac_lan/issues/364
+- https://github.com/Hypfer/Valetudo
+- https://www.samsung.com/br/support/home-appliances/como-configurar-o-powerbot-e-com-o-seu-celular-e-o-smartthings/
+- https://www.samsung.com/br/vacuum-cleaners/robot/robot-vr05r5050wk/
+- https://github.com/midea-lan/midea-local/blob/main/midealocal/devices/b8/message.py
+- https://github.com/midea-lan/midea-local/blob/main/midealocal/devices/b8/message_v2.py
+- https://github.com/wuwentao/midea_ac_lan/blob/main/custom_components/midea_ac_lan/config_flow.py
+- https://github.com/Hypfer/Valetudo/blob/master/backend/lib/msmart/BEightParser.js
+- https://developer.android.com/develop/connectivity/wifi/wifi-permissions
+
+## Validação da entrega
+
+264 verificações locais (13 + 26 + 27 + 72 + 80 + 19 + 27). Compilação e assinatura locais com certificado comparado à 0.6. A descoberta anterior foi confirmada pelo proprietário na rede doméstica. O teste TCP automático da 0.7, o modo offline do POWERbot-E, a sessão V3, a interpretação de dados reais e a execução física ainda precisam do Galaxy e do Samsung. Não houve comando enviado nem alteração de firmware, pareamento ou cadastro.
+
+---
+
 # Beta 0.6 · Relatório de integração
 
 ## Resultado físico documentado

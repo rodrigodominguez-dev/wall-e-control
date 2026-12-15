@@ -1,39 +1,31 @@
-# Wall-E Control · Beta 0.6
+# Wall-E Control · Beta 0.7
 
-Aplicativo Android experimental para o Samsung POWERbot-E VR05R5050WK/AZ. Projeto independente, sem anúncios, pagamentos ou alterações de firmware.
+[APK assinado](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.7-beta/Wall-E-0.7.apk) · [Análise técnica](ANALISE.md) · [Beta 0.6](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.6-beta)
 
-[APK da Beta 0.6](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.6-beta/Wall-E-0.6.apk) · pacote dev.reviva.robot.beta · versão 6 · API 28 a 35 como mínimo e alvo, respectivamente.
+Atualize a versão anterior sem desinstalar. O app mantém o pacote dev.reviva.robot.beta e o cofre. O código de versão é 7.
 
-## Telemetria
+## Teste doméstico sem senha
 
-A tela principal mostra “Estado atual desconhecido” quando não há movimento ou operação recente. A bateria tem validade independente. Veja Últimos registros para o histórico datado e Ajustes → Compartilhar diagnóstico para as idades em segundos. Com o app em primeiro plano, aguarde consultas sucessivas sem reabrir. Se Atualizar agora estiver disponível, use Solicitar para testar refresh e aguarde até um minuto. Confira se a idade de movimento diminuiu.
+1. Conecte o Galaxy ao Wi-Fi doméstico do robô. Não acione o modo de pareamento.
+2. Abra Ajustes → Assistente Wi-Fi. Aguarde cerca de oito segundos. Se necessário toque em Localizar e testar conexão. A descoberta e o teste TCP não dependem de login.
+3. Confira a família, subtipo, resultado da porta e latência. TCP disponível confirma somente a conexão. O painel informa se ainda falta autenticação. O botão opcional Ver redes de configuração usa resultados recentes do Android, requer permissão de localização e pode não mostrar nenhuma rede após o pareamento.
+4. Em Ajustes use Compartilhar diagnóstico. O relatório omite endereço IP, nome de rede, MAC, identificador e credenciais.
+5. Somente com credenciais V3 autorizadas do aparelho, abra o teste no cartão correspondente. Confirme o IP no roteador, escolha a consulta e, opcionalmente, o monitoramento. Compare parado e em movimento pelo original. Não cole um token SmartThings.
 
-[Beta 0.5 anterior](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.5-beta)
+## Teste opcional do app original sem internet
 
-## Teste no Galaxy S25 Ultra
+Somente se puder interromper a internet da casa sem afetar outras pessoas e serviços. Primeiro confirme que o app original consegue controlar o robô com internet. Feche o Wall-E Control para evitar outra sessão local. Desligue dados móveis e Bluetooth no Galaxy. Mantenha Wi-Fi e roteador ligados. Se houver entrada WAN Ethernet removível e identificada, desconecte apenas esse cabo brevemente. Não toque em fibra, energia, reset ou pareamento. Se não houver essa opção, pule o teste.
 
-1. Abra o APK no Chrome com a conta do GitHub conectada. Instale sobre a Beta 0.4 ou 0.5 sem desinstalar nem limpar dados. Aguarde a retomada da sessão salva. Use as permissões de leitura e execução já concedidas. Se o token venceu, renove no [portal da Samsung](https://account.smartthings.com/tokens).
-2. Ao lado do aspirador, confira o nome e deixe a área livre. Abra **Controle → Teste supervisionado**. Os atalhos normais mantêm a proteção de cinco minutos.
-3. Com o robô parado, teste **Iniciar**. No perfil antigo, a operação solicita o modo automático. Confirme as duas caixas somente se atender às condições. Toque em **Enviar uma vez** em até 30 segundos.
-4. Aguarde e observe. Responda Sim, Não ou Não sei conforme a ação física. Se a resposta for incerta, confira o aparelho antes de repetir. Parar pode encerrar o ciclo. Para testar Base, confirme que o aspirador está fora da base. Nenhum comando é disparado na abertura.
-5. **Ajustes → Compartilhar diagnóstico** contém o resultado resumido da última tentativa e a observação (0 sem confirmação, 1 sim, 2 não observado na 0.5, 3 não respondeu). Nunca compartilhe credenciais.
+Confira que uma página nova não abre. Ao lado do robô e com a área livre, use uma ação segura no POWERbot-E e observe o efeito. Volte ao Assistente Wi-Fi → Teste offline do POWERbot-E e registre o resultado antes de restaurar a internet. Reconecte o cabo e restaure as configurações do telefone. Teste curto, sem repetições automáticas. Algumas interfaces Wi-Fi podem ficar instáveis sem internet.
 
-Se o teste estiver indisponível, confira se houve consulta recente, saúde ONLINE e se a ação aparece no perfil. A API pode manter atributos antigos. O teste não contorna indisponibilidade, ausência de capacidades, erros conhecidos ou recusa da Samsung.
+O indicador WIFI_UNVERIFIED significa ausência de validação do Android. Não comprova por si só que a internet foi removida de ambos. O relato é manual. Sucesso sem internet sugere um caminho local já autorizado. Falha pode decorrer de sessão, roteamento ou comportamento do módulo, sem concluir que não há LAN.
 
-## Sessão e recursos
+## Compilação
 
-Sair suspende o ciclo da tela. Voltar reavalia a rede e a sessão. Parar consultas é uma pausa voluntária persistente. O cofre usa AES-GCM com Android Keystore. A consulta normal ocorre a cada 30 segundos, com redução de frequência para dados antigos, rede com franquia e dispositivo offline. A confirmação de atualização usa intervalo menor temporariamente. A perda de internet do telefone é diferente de um robô offline.
 
-Monitoramento opcional com JobScheduler em rede sem franquia, bateria não baixa e intervalo solicitado de 30 minutos. O Android pode adiar ou suspender o trabalho. Reabra após reiniciar o celular ou forçar parada. O monitor não mantém um socket V3. Alertas opcionais dependem de permissão e leituras observadas. Bateria até 20%, offline, erro literal e conclusão explícita podem gerar alertas. A integração pode nunca fornecer esses estados, sobretudo completed. Retorno à base não prova conclusão.
-
-## Engenharia e validação
 
 Session controla a retomada. Panel coordena as consultas. Profile, Reading e Actions restringem operações. Monitor e Alerts tratam consultas e avisos opcionais. Vault protege credenciais. Protocol e Main tratam o teste local. Veja [análise e plano de validação](ANALISE.md).
 
 O fluxo manual de Actions executa build.sh com SDK 35 e gera uma chave de teste descartável. Não instale esse artefato sobre uma beta. A distribuição assinada usa chave externa ao repositório. Nesta entrega foram usados JDK 21, layoutlib do Android Studio com declarações auxiliares de compilação para Build.VERSION e JobService, D8, tools/pack.py e tools/Sign.java. Nenhuma dessas declarações é empacotada. tools/check.py verifica integridade e assinatura v2 e tools/update_check.py compara certificados e versão. Os testes Java usam as classes org.json executáveis do layoutlib. A execução local abrange Test, CloudTest, ReadingTest SessionTest TrialTest TelemetryTest e LocalTest. O fluxo manual padrão roda apenas Test.
 
-## Consulta B8 experimental
-
-Use a mesma rede doméstica do aparelho. Ajustes → Buscar na rede local. Confira o IP no roteador e o perfil robot_b8 V3, subtipo 2, TCP 6444. Somente se possuir Token e Key locais legítimos, abra o teste V3 e marque a consulta única de bateria e estado. Não use o token SmartThings. A sessão de leitura se encerra após a resposta e o painel identifica a última leitura experimental. Não há atuação local habilitada. Para um resultado anterior, Controle → Registrar resultado do último comando → Não respondeu. Isso não reenvia a ação.
-
-SHA-256 do APK d1813b2d9ac440be7355e36f3847bc690ba5e974262b9c9ef262c5504d3adb21
+SHA-256 do APK 2cbc038c65fc116db59783a3624ec8765597db19e01fdb730ebbbe95a9227ea0
