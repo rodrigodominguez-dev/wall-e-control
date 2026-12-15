@@ -10,7 +10,7 @@ final class Alerts {
     static final String PERMISSION="android.permission.POST_NOTIFICATIONS";
     static final String[][] names={
         {"Bateria até 20%","Battery at or below 20%","Batería hasta 20%"},
-        {"Robô offline","Robot offline","Robot sin conexión"},
+        {"SmartThings indica indisponibilidade","SmartThings reports unavailable","SmartThings indica indisponibilidad"},
         {"Erro de operação","Operating error","Error de funcionamiento"},
         {"Limpeza concluída","Cleaning completed","Limpieza finalizada"}};
     static void controls(Main a,LinearLayout parent){
@@ -30,9 +30,11 @@ final class Alerts {
             }).show();
         });
         a.ui.secondary(parent,a.t("Compartilhar diagnóstico","Share diagnostics","Compartir diagnóstico")).setOnClickListener(v->{
-            String report="Wall-E 0.7 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
+            String report="Wall-E 0.8 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
                 +"\nexpired="+p.getBoolean("expired",false)+"\nconnected="+a.panel.active()
                 +"\nnetwork="+a.panel.life.online+"\nattributes="+(a.panel.latest==null?0:a.panel.latest.items.size());
+            report+="\n"+a.panel.reach.diagnostic()+"\nstatus="+a.panel.statusCode+" / next_s="+a.panel.retryIn;
+            report+="\ncleanTelemetry="+a.panel.cleanTelemetry+" / subsequentReads="+a.panel.afterCleanReads;
             report+="\nWiFi="+a.wifi.environment+" / TCP6444="+a.wifi.tcp+" / ms="+a.wifi.latency+" / OEM="+a.ui.pref.getInt("oemTest",0);
             report+="\nB8="+a.variant+"\nlocal="+a.localPhase+"\nlatencyMs="+a.localLatency+"\nreconnects="+a.localReconnects+"\nlastLocal="+(a.lastLocal==0?"-":Reading.date(Instant.ofEpochMilli(a.lastLocal)));
             if(p.contains("attempt"))report+="\n"+p.getString("attempt","")+" / "+p.getString("route","")+" / observation="+p.getInt("seen",0);

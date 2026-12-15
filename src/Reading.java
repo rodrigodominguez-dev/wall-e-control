@@ -49,6 +49,13 @@ final class Reading {
         Item prev=before.items.get(m.key);
         return prev==null||prev.time==null||m.time.isAfter(prev.time);
     }
+    String cleanEvidence(Reading before){return cleanEvidence(before,before==null?null:before.fetched);}
+    String cleanEvidence(Reading before,Instant sent){
+        if(before==null)return "NONE";
+        Item m=movement(fetched);
+        if(m==null||!movementAdvanced(before)||sent==null||!m.time.isAfter(sent))return "NO_NEW_MOTION";
+        return "cleaning".equals(m.raw)||"running".equals(m.raw)?"NEW_CLEANING":"NEW_OTHER";
+    }
     String ages(Instant now){
         StringBuilder out=new StringBuilder();
         for(String k:new String[]{"battery",Actions.MOV,Actions.CAP,Trial.GENERIC}){

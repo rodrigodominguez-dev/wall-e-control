@@ -59,7 +59,7 @@ public class Main extends Activity {
         if(!ui.pref.getBoolean("guided",false))ui.guide();
         ui.title(root,t("Sobre","About","Información"),19);
         line(root,t("Atalhos exigem validação do estado pelo SmartThings.","Actions require SmartThings validation.","Acciones requieren validación de SmartThings."),14,muted);
-        line(root,t("Versão experimental 0.7  ·  Confirmação antes de mover","Experimental 0.7  ·  Confirm before movement","Experimental 0.7  ·  Confirmar antes de mover"),13,accent);
+        line(root,t("Versão experimental 0.8  ·  Confirmação antes de mover","Experimental 0.8  ·  Confirm before movement","Experimental 0.8  ·  Confirmar antes de mover"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;

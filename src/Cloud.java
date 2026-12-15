@@ -22,7 +22,7 @@ final class Cloud {
     static boolean refresh(String token,Profile device)throws Exception{
         return Profile.accepted(request(token,"/"+device.id+"/commands",device.refreshBody()));
     }
-    private static JSONObject request(String token,String path,String body,int... http)throws Exception{
+    private static synchronized JSONObject request(String token,String path,String body,int... http)throws Exception{
         if(!token.matches("[A-Za-z0-9._~-]{16,2048}"))throw new Failure(401);
         HttpsURLConnection conn=(HttpsURLConnection)new URL("https://api.smartthings.com/v1/devices"+path).openConnection();
         try{

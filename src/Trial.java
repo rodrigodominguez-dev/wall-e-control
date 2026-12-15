@@ -63,6 +63,23 @@ final class Trial {
             return new Route(Actions.MODE,"setRobotCleanerCleaningMode","stop");
         return null;
     }
+    // Only the legacy CLEAN path has a positive field observation.
+    static boolean cleanShortcut(Profile p,Reading r,boolean online,Cloud.Control action,Instant now){
+        if(action!=Cloud.Control.CLEAN||p==null||p.capabilities.contains(Actions.CAP))return false;
+        Route path=route(p,r,online,action,now);
+        return path!=null&&Actions.MODE.equals(path.capability)&&"setRobotCleanerCleaningMode".equals(path.command)&&"auto".equals(path.arg);
+    }
+    static boolean directClean(Profile p,Reading r,boolean online,Cloud.Control action,Instant now){
+        if(!cleanShortcut(p,r,online,action,now)||r.fetched.isBefore(now.minusSeconds(45)))return false;
+        Reading.Item movement=r.recent(Actions.MOV,now),mode=r.recent(Actions.MODE,now);
+        if(movement==null||mode==null||!Arrays.asList("idle","charging").contains(movement.raw)||
+            !Arrays.asList("auto","stop").contains(mode.raw))return false;
+        for(String key:new String[]{GENERIC,Actions.CAP}){
+            Reading.Item extra=r.recent(key,now);
+            if(extra!=null&&!Arrays.asList("idle","charging","docked","stopped","standby").contains(extra.raw))return false;
+        }
+        return true;
+    }
     static String status(JSONObject response){
         JSONArray results=response.optJSONArray("results");
         if(results==null||results.length()!=1||results.optJSONObject(0)==null)return "UNKNOWN";

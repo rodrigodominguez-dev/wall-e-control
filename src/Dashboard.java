@@ -22,7 +22,7 @@ final class Dashboard {
     final Button update;
     final ProgressBar loading;
     final Map<Cloud.Control,java.util.List<Button>> shortcuts=new EnumMap<>(Cloud.Control.class);
-    TextView water,reasons,result;
+    TextView water,reasons,result,log;
     int active;
     boolean dark;
     String t(String p,String e,String s){return a.t(p,e,s);}
@@ -76,7 +76,7 @@ final class Dashboard {
         }
         a.setContentView(frame);frame.requestApplyInsets();
         LinearLayout home=pages[0];
-        a.line(home,"WALL-E CONTROL     /     0.7",12,a.accent).setLetterSpacing(.12f);
+        a.line(home,"WALL-E CONTROL     /     0.8",12,a.accent).setLetterSpacing(.12f);
         nickname=title(home,pref.getString("name","Wall-E"),32);
         local=note(home,"");local.setVisibility(View.GONE);
         source=note(home,t("Sem conexão verificada","Connection unverified","Conexión sin verificar"));
@@ -99,10 +99,14 @@ final class Dashboard {
         LinearLayout quick=a.box(home);
         title(quick,t("Atalhos","Quick actions","Atajos"),17);
         row(quick,t("Iniciar","Start","Iniciar"),t("Pausar","Pause","Pausar"),t("Base","Dock","Base"));
-        note(quick,t("Disponíveis só com estado recente e autorização do robô.","Requires fresh state and device support.","Requiere estado reciente y soporte del robot."));
+        note(quick,t("Início direto só com autorização e estado recente. Confira a área antes de tocar.","Direct start requires permission and fresh state. Check the area first.","Inicio directo con autorización y estado reciente. Verifica la zona antes de tocar."));
         details=layout(1);home.addView(details,-1,-2);
         controls();
-        for(int i=2;i<4;i++){
+        LinearLayout book=a.box(pages[2]);
+        title(book,t("Comandos · SmartThings","Commands · SmartThings","Comandos · SmartThings"),19);
+        note(book,t("Últimos 50 envios neste celular","Last 50 submissions on this phone","Últimos 50 envíos en este teléfono"));
+        log=note(book,"");
+        for(int i=3;i<4;i++){
             LinearLayout future=a.box(pages[i]);Art art=new Art(a,i,a.accent);future.addView(art,dp(48),dp(48));
             title(future,t("Em breve","Coming soon","Próximamente"),21);
             note(future,i==2?t("O histórico de limpeza ainda não está disponível.","Cleaning history is unavailable.","Historial de limpieza no disponible."):t("Seus agendamentos originais permanecem no POWERbot-E.","Original schedules remain in POWERbot-E.","Tus horarios siguen en POWERbot-E."));
@@ -117,7 +121,7 @@ final class Dashboard {
         select(0);
     }
     void select(int page){
-        active=page;
+        active=page;if(page==2&&a.ui!=null)Journal.render(a);
         for(int i=0;i<5;i++){
             boolean on=i==page;
             pages[i].setVisibility(on?View.VISIBLE:View.GONE);tabs[i].setSelected(on);
@@ -192,7 +196,7 @@ final class Dashboard {
         if(a.panel!=null&&a.panel.prefs.getBoolean("denied",false))return t("Acesso negado. Renove o token com execução.","Access denied. Renew execution rights.","Acceso denegado. Renueva el permiso.");
         switch(b){
             case DEVICE:return t("Conecte o SmartThings nos ajustes.","Connect in Settings.","Conecta en Ajustes.");
-            case HEALTH:return a.panel!=null&&"OFFLINE".equals(a.panel.healthCode)?t("Robô offline","Robot offline","Robot sin conexión"):t("Conexão online não confirmada","Online status unknown","Conexión sin confirmar");
+            case HEALTH:return a.panel==null?"SmartThings":a.panel.healthText();
             case NO_STATE:return t("Sem leitura do estado necessário","Required state missing","Falta el estado requerido");
             case OLD:return t("Leitura antiga ou sem horário. Atualize.","Old or undated. Refresh.","Dato antiguo o sin hora. Actualiza.");
             case NOT_LISTED:return t("O robô não oferece agora","Currently unavailable","No disponible ahora")+" · "+Actions.name(action);
@@ -204,10 +208,13 @@ final class Dashboard {
     void actions(Profile device,Reading data,boolean online){
         StringBuilder info=new StringBuilder();
         for(Cloud.Control action:shortcuts.keySet()){
-            Actions.Block block=Actions.reason(device,data,online,action,java.time.Instant.now());
-            boolean enabled=block==Actions.Block.READY&&(a.panel==null||!a.panel.prefs.getBoolean("denied",false));
+            Instant now=Instant.now();
+            Actions.Block block=Actions.reason(device,data,online,action,now);
+            boolean supervised=Trial.cleanShortcut(device,data,online,action,now);
+            boolean enabled=(supervised||block==Actions.Block.READY)&&(a.panel==null||!a.panel.prefs.getBoolean("denied",false));
             String label=shortcuts.get(action).get(0).getText().toString();
-            String hint=explanation(block,action,device);
+            boolean direct=enabled&&supervised&&a.panel!=null&&a.panel.directReady(device,data,action,now);
+            String hint=direct?t("Um toque · modo automático","One tap · automatic","Un toque · automático"):enabled&&supervised?t("Confirmar presencialmente · automático","Confirm in person · automatic","Confirmar en persona · automático"):explanation(block,action,device);
             info.append(label).append(" — ").append(hint).append("\n");
             for(Button v:shortcuts.get(action)){
                 v.setContentDescription(label+" · "+hint);

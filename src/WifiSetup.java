@@ -93,6 +93,8 @@ final class WifiSetup {
             a.runOnUiThread(()->{
                 if(ticket!=a.generation||!net.equals(a.getSystemService(ConnectivityManager.class).getActiveNetwork()))return;
                 tcp=success?"OPEN":"FAILED";latency=elapsed;environment=network();
+                a.ui.local.setVisibility(android.view.View.VISIBLE);
+                a.ui.local.setText("Wi-Fi · TCP 6444 · "+(success?t("acessível","reachable","accesible"):t("sem resposta","no reply","sin respuesta"))+" · "+Reading.date(java.time.Instant.now()));
                 status.setText(title+Reading.date(java.time.Instant.now())+"\n"+(success?t("TCP 6444 disponível","TCP 6444 reachable","TCP 6444 disponible")+" · "+elapsed+" ms\n"+t("Autenticação V3 pendente. Use somente credenciais locais próprias.","V3 authentication pending. Use your own local credentials.","Autenticación V3 pendiente. Usa credenciales locales propias."):t("TCP sem conexão. Confira a rede.","TCP unavailable. Check Wi-Fi.","No se pudo conectar por TCP.")));
                 a.finishTest("UDP · robot_b8 · TCP 6444 "+tcp+" · "+elapsed+" ms");
                 if(!a.panel.active())a.ui.feedback.setText(status.getText());

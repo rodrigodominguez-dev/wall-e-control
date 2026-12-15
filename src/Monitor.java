@@ -33,7 +33,11 @@ public final class Monitor extends JobService {
                 if(!Cloud.validId(id)||inApp||run!=ticket)return;
                 JSONObject status=Cloud.get(saved.getString("pat"),"/"+id+"/status");
                 String health=null;
-                if(p.getBoolean("alert1",false)&&!inApp&&ticket==run)health=Cloud.get(saved.getString("pat"),"/"+id+"/health").optString("state");
+                if(p.getBoolean("alert1",false)&&!inApp&&ticket==run){
+                    Reachability.Sample sample=Reachability.Sample.parse(Cloud.get(saved.getString("pat"),"/"+id+"/health"),id);
+                    if("ONLINE".equals(sample.raw))health="ONLINE";
+                    // Negative notifications require two checks in the foreground.
+                }
                 long now=System.currentTimeMillis();
                 Reading reading=new Reading(status,Instant.ofEpochMilli(now));
                 if(!reading.items.isEmpty()&&!inApp&&ticket==run){
