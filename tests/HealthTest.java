@@ -65,6 +65,19 @@ public class HealthTest {
         check(!Trial.directClean(p,old,true,CLEAN,now));
         check(!Trial.cleanShortcut(p,old,true,STOP,now));
         check(!Trial.cleanShortcut(p,old,true,HOME,now));
+        check(!new Cloud.Failure(401).renewed);check(new Cloud.Failure(401,true).renewed);
+        check(!OAuth.session("invalid"));
+        check(OAuth.session("oauth:"+OAuth.hash("test")));
+        check(OAuth.hash("abc").equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        check(fresh.evidence(old,now.minusSeconds(1),HOME).equals("CONSISTENT_REPORT"));
+        check(fresh.evidence(old,now.minusSeconds(1),STOP).equals("OTHER_REPORT"));
+        check(fresh.evidence(fresh,now.minusSeconds(1),CLEAN).equals("NO_NEW_MOTION"));
+        check(fresh.evidence(old,now,HOME).equals("NO_NEW_MOTION"));
+        check(TrialTest.data("idle","stop",now).evidence(old,now.minusSeconds(1),STOP).equals("CONSISTENT_REPORT"));
+        check(TrialTest.data("cleaning","auto",now).evidence(old,now.minusSeconds(1),CLEAN).equals("CONSISTENT_REPORT"));
+        check(TrialTest.data("homing","auto",now).evidence(old,now.minusSeconds(1),HOME).equals("CONSISTENT_REPORT"));
+        check(!TrialTest.data("private","private",now).sample().contains("private"));
+        check(old.lastMotion().equals(now.minusSeconds(2513)));
         System.out.println(count+" health, journal and one-tap checks OK");
     }
 }
