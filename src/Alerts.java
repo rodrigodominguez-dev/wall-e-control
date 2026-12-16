@@ -30,12 +30,14 @@ final class Alerts {
             }).show();
         });
         a.ui.secondary(parent,a.t("Compartilhar diagnóstico","Share diagnostics","Compartir diagnóstico")).setOnClickListener(v->{
-            String report="Wall-E 0.9 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
+            String report="Wall-E 0.10 / API "+Build.VERSION.SDK_INT+"\nbackground="+p.getBoolean("background",false)
                 +"\nexpired="+p.getBoolean("expired",false)+"\nconnected="+a.panel.active()
                 +"\nnetwork="+a.panel.life.online+"\nattributes="+(a.panel.latest==null?0:a.panel.latest.items.size());
             report+="\n"+a.panel.reach.diagnostic()+"\nstatus="+a.panel.statusCode+" / next_s="+a.panel.retryIn;
+            report+="\nsource=SmartThings / auth="+(OAuth.session(a.panel.pat)?"OAuth":a.panel.active()?"PAT":"none")+"\n"+p.getString("trace","");
             report+="\ncleanTelemetry="+a.panel.cleanTelemetry+" / subsequentReads="+a.panel.afterCleanReads;
             report+="\nWiFi="+a.wifi.environment+" / TCP6444="+a.wifi.tcp+" / ms="+a.wifi.latency+" / OEM="+a.ui.pref.getInt("oemTest",0);
+            report+="\nUDP parsed="+a.lanResponses+" ignored="+a.lanIgnored+" candidates="+a.lanCandidates+" directed="+a.directed;
             report+="\nB8="+a.variant+"\nlocal="+a.localPhase+"\nlatencyMs="+a.localLatency+"\nreconnects="+a.localReconnects+"\nlastLocal="+(a.lastLocal==0?"-":Reading.date(Instant.ofEpochMilli(a.lastLocal)));
             if(p.contains("attempt"))report+="\n"+p.getString("attempt","")+" / "+p.getString("route","")+" / observation="+p.getInt("seen",0);
             if(a.panel.profile!=null){

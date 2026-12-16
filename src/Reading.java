@@ -56,6 +56,40 @@ final class Reading {
         if(m==null||!movementAdvanced(before)||sent==null||!m.time.isAfter(sent))return "NO_NEW_MOTION";
         return "cleaning".equals(m.raw)||"running".equals(m.raw)?"NEW_CLEANING":"NEW_OTHER";
     }
+    Instant lastMotion(){
+        Instant last=null;
+        for(String key:new String[]{Actions.MOV,Actions.CAP,Trial.GENERIC}){
+            Item i=items.get(key);
+            if(i!=null&&i.time!=null&&!i.time.isAfter(fetched)&&(last==null||i.time.isAfter(last)))last=i.time;
+        }
+        return last;
+    }
+    String evidence(Reading before,Instant sent,Cloud.Control action){
+        if(before==null||sent==null||action==null)return "NONE";
+        Item m=movement(fetched);
+        if(m==null||!movementAdvanced(before)||!m.time.isAfter(sent))return "NO_NEW_MOTION";
+        boolean match=false;
+        switch(action){
+            case CLEAN:match=Arrays.asList("running","cleaning").contains(m.raw);break;
+            case HOME:match=Arrays.asList("homing","seekingCharger","charging","docked").contains(m.raw);break;
+            case STOP:match=Arrays.asList("stopped","idle").contains(m.raw);break;
+            case PAUSE:match=Arrays.asList("paused","pause").contains(m.raw);break;
+            default:return "UNSUPPORTED";
+        }
+        return match?"CONSISTENT_REPORT":"OTHER_REPORT";
+    }
+    String sample(){
+        StringBuilder out=new StringBuilder();
+        for(String key:new String[]{"battery",Actions.MOV,Actions.CAP,Trial.GENERIC,Actions.MODE}){
+            Item i=items.get(key);
+            if(i!=null){
+                String value=i.raw;
+                if(!"battery".equals(key)&&!Arrays.asList("auto","stop","cleaning","charging","idle","pause","homing","running","paused","docked","seekingCharger","stopped","manual","part","map","repeat","error","alarm","powerOff").contains(value))value="OTHER";
+                out.append(" ").append(key).append("=").append(value).append("@").append(i.time);
+            }
+        }
+        return out.toString();
+    }
     String ages(Instant now){
         StringBuilder out=new StringBuilder();
         for(String k:new String[]{"battery",Actions.MOV,Actions.CAP,Trial.GENERIC}){

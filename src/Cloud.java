@@ -8,7 +8,9 @@ import org.json.*;
 final class Cloud {
     static final class Failure extends IOException {
         final int code;
-        Failure(int code){this.code=code;}
+        final boolean renewed;
+        Failure(int code){this(code,false);}
+        Failure(int code,boolean renewed){this.code=code;this.renewed=renewed;}
     }
     static boolean validId(String id){
         return id.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
@@ -23,7 +25,18 @@ final class Cloud {
         return Profile.accepted(request(token,"/"+device.id+"/commands",device.refreshBody()));
     }
     private static synchronized JSONObject request(String token,String path,String body,int... http)throws Exception{
-        if(!token.matches("[A-Za-z0-9._~-]{16,2048}"))throw new Failure(401);
+        if(!OAuth.session(token))return once(token,path,body,http);
+        String bearer=OAuth.access(token,false);
+        try{return once(bearer,path,body,http);}
+        catch(Failure failure){
+            if(failure.code!=401)throw failure;
+            // A rejected POST is never replayed. Only idempotent reads may retry.
+            if(body!=null){OAuth.access(token,true);throw new Failure(401,true);}
+            return once(OAuth.access(token,true),path,null,http);
+        }
+    }
+    private static JSONObject once(String token,String path,String body,int... http)throws Exception{
+        if(!token.matches("[A-Za-z0-9._~-]{16,4096}"))throw new Failure(401);
         HttpsURLConnection conn=(HttpsURLConnection)new URL("https://api.smartthings.com/v1/devices"+path).openConnection();
         try{
             conn.setInstanceFollowRedirects(false);conn.setUseCaches(false);

@@ -76,7 +76,7 @@ final class Dashboard {
         }
         a.setContentView(frame);frame.requestApplyInsets();
         LinearLayout home=pages[0];
-        a.line(home,"WALL-E CONTROL     /     0.9",12,a.accent).setLetterSpacing(.12f);
+        a.line(home,"WALL-E CONTROL     /     0.10",12,a.accent).setLetterSpacing(.12f);
         nickname=title(home,pref.getString("name","Wall-E"),32);
         local=note(home,"");local.setVisibility(View.GONE);
         source=note(home,t("Sem conexão verificada","Connection unverified","Conexión sin verificar"));
@@ -246,7 +246,7 @@ final class Dashboard {
     }
     void render(Reading reading,String health,String label){
         source.setText(t("Nuvem","Cloud","Nube")+"  ·  "+label+"  ·  "+health);
-        time.setText(t("Consulta","Checked","Consulta")+"   "+Reading.date(reading.fetched)+"\n"+t("Último registro","Latest report","Último registro")+"   "+Reading.date(reading.newest()));
+        time.setText(t("Consulta","Checked","Consulta")+"   "+Reading.date(reading.fetched)+"\n"+t("Último registro","Latest report","Último registro")+"   "+Reading.date(reading.newest())+"\n"+field("battery")+"   "+Reading.date(reading.items.containsKey("battery")?reading.items.get("battery").time:null)+"\n"+field(Actions.MOV)+"   "+Reading.date(reading.lastMotion()));
         display(reading,true);
     }
     Reading shown;

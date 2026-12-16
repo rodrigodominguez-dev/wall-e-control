@@ -59,7 +59,7 @@ public class Main extends Activity {
         if(!ui.pref.getBoolean("guided",false))ui.guide();
         ui.title(root,t("Sobre","About","Información"),19);
         line(root,t("Atalhos exigem validação do estado pelo SmartThings.","Actions require SmartThings validation.","Acciones requieren validación de SmartThings."),14,muted);
-        line(root,t("Versão experimental 0.9  ·  Confirmação antes de mover","Experimental 0.9  ·  Confirm before movement","Experimental 0.9  ·  Confirmar antes de mover"),13,accent);
+        line(root,t("Versão experimental 0.10  ·  Confirmação antes de mover","Experimental 0.10  ·  Confirm before movement","Experimental 0.10  ·  Confirmar antes de mover"),13,accent);
     }
     void finishTest(String s){
         if(isDestroyed())return;
@@ -70,7 +70,7 @@ public class Main extends Activity {
     }
     void start(){
         if(!panel.active()&&!panel.pending)ui.clear(t("Buscando…","Searching…","Buscando…"));
-        stopLocal();wifi.begin();results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
+        stopLocal();lanResponses=lanIgnored=lanCandidates=0;directed=false;wifi.begin();results.removeAllViews();scan.setEnabled(false);state.setText(t("Buscando…","Searching…","Buscando…"));
         final int scanTicket=generation;
         worker.execute(()->{
             String msg;
@@ -99,7 +99,23 @@ public class Main extends Activity {
                 for(int i=bits;i<32;i++)bytes[i/8]|=(byte)(128>>(i%8));
                 targets.add(InetAddress.getByAddress(bytes));
             }
+            // Only re-query a previously discovered compatible address on this Wi-Fi subnet.
+            InetAddress previous=null;
+            if(vault.has("discovery"))try{
+                byte[] saved=vault.load("discovery");
+                if(saved.length==4){
+                    InetAddress ip=InetAddress.getByAddress(saved);
+                    for(LinkAddress la:lp.getLinkAddresses()){
+                        int bits=la.getPrefixLength();
+                        if(ip.isSiteLocalAddress()&&!ip.equals(la.getAddress())&&bits>=16&&bits<=30&&
+                            Protocol.sameNetwork(la.getAddress().getAddress(),saved,bits))previous=ip;
+                    }
+                }
+            }catch(Exception ignored){}
             for(int round=0;round<2&&ticket==generation;round++){
+                if(round==1&&candidates.isEmpty()&&previous!=null){
+                    targets.add(previous);directed=true;
+                }
                 boolean sent=false;
                 for(InetAddress dest:targets)for(int port:new int[]{6445,20086}){
                     try{s.send(new DatagramPacket(Protocol.QUERY,72,dest,port));sent=true;}
@@ -125,7 +141,13 @@ public class Main extends Activity {
             }
         }
         InetAddress targetIp=candidates.size()==1?candidates.iterator().next():null;
-        runOnUiThread(()->wifi.probe(ticket,net,targetIp,candidates.size()));
+        final int ignoredCount=unknown;
+        runOnUiThread(()->{
+            if(ticket!=generation)return;
+            lanResponses=found.size();lanIgnored=ignoredCount;lanCandidates=candidates.size();
+            if(targetIp!=null)try{vault.save("discovery",targetIp.getAddress());}catch(Exception ignored){}
+            wifi.probe(ticket,net,targetIp,candidates.size());
+        });
         return "B8 · "+found.size()+"   /   "+t("Outras respostas","Other replies","Otras respuestas")+" · "+unknown;
     }
     void show(Network net,InetAddress ip,Protocol p){
@@ -157,6 +179,8 @@ public class Main extends Activity {
     }
     volatile int generation;
     volatile Socket current;
+    volatile int lanResponses,lanIgnored,lanCandidates;
+    volatile boolean directed;
     volatile long localLatency=-1,lastLocal;
     volatile int localReconnects;
     volatile String localPhase="IDLE",variant="UNVERIFIED";

@@ -33,6 +33,15 @@ final class Panel {
     volatile android.net.Network network;
     boolean watching,wantSave;
     long lastHealth,lastScan,watchUntil;
+    Reading beforeAction;
+    Cloud.Control watchingAction;
+    int followReads;
+    String lastEvidence="";
+    void trace(String line){
+        String log=prefs.getString("trace","")+"\n"+line;
+        String[] rows=log.split("\n");
+        prefs.edit().putString("trace",String.join("\n",Arrays.copyOfRange(rows,Math.max(0,rows.length-16),rows.length))).apply();
+    }
     Reading beforeClean;java.time.Instant submittedAt;
     String cleanTelemetry="NONE";
     int afterCleanReads;
@@ -47,7 +56,7 @@ final class Panel {
     volatile boolean direct;
     Button quick;
     void resetCloud(){
-        reach.reset();healthCode="UNKNOWN";lastHealth=0;health="-";retryIn=0;
+        beforeAction=null;watchUntil=0;lastEvidence="";reach.reset();healthCode="UNKNOWN";lastHealth=0;health="-";retryIn=0;
     }
     String healthText(){
         if(!life.online)return t("Celular sem internet","Phone offline","Teléfono sin internet");
@@ -346,7 +355,10 @@ final class Panel {
             String status=Trial.status(Cloud.execute(token,actual,body,http));
             record(action,path,http[0],status);
             ui(ticket,()->{
-                watchUntil=SystemClock.elapsedRealtime()+35000;
+                watchUntil=SystemClock.elapsedRealtime()+40000;
+                beforeAction=fresh;watchingAction=action;followReads=0;
+                lastEvidence=t("Aguardando movimento da nuvem","Waiting for motion data","Esperando movimiento");
+                trace(submitted+" "+action+" HTTP="+http[0]+" "+status+" "+path+" before"+fresh.sample());
                 submittedAt=submitted;beforeClean=action==Cloud.Control.CLEAN?fresh:null;
                 cleanTelemetry=beforeClean==null?"NONE":"WAITING";
                 afterCleanReads=0;
@@ -359,6 +371,9 @@ final class Panel {
             if(sent)record(action,path,code,"UNKNOWN");
             if(code==403&&sent)prefs.edit().putBoolean("denied",true).apply();
             ui(ticket,()->{
+                if(e instanceof Cloud.Failure&&((Cloud.Failure)e).renewed){
+                    commandResult(ticket,t("Acesso renovado. Comando recusado e não repetido.","Access renewed. Command rejected and not repeated.","Acceso renovado. Comando rechazado sin repetir."));return;
+                }
                 if(code==401){expired();return;}
                 String msg=code==403?t("Acesso negado. Confira as permissões.","Access denied. Check permissions.","Acceso denegado. Revisa los permisos."):
                     sent?t("Resposta incerta. Confira o robô.","Uncertain response. Check robot.","Respuesta incierta. Verifica el robot."):
@@ -435,12 +450,31 @@ final class Panel {
             prefs.edit().putBoolean("background",enabled&&ok).apply();
             if(!ok){monitor.setChecked(false);output.setText(t("Agendamento indisponível","Scheduling unavailable","No disponible"));}
         });
+        if(OAuth.configured())a.ui.secondary(card,t("Entrar com Samsung","Sign in with Samsung","Iniciar con Samsung")).setOnClickListener(v->{if(!pending){pause();OAuth.begin(this);}});
+        a.ui.secondary(card,t("Desconectar SmartThings","Disconnect SmartThings","Desconectar SmartThings")).setOnClickListener(v->{
+            new AlertDialog.Builder(a).setTitle("SmartThings").setMessage(t("Remover o acesso neste celular? O histórico e o Wi-Fi do robô serão preservados.","Remove access on this phone? History and robot Wi-Fi will remain.","¿Quitar acceso en este móvil? Se conservan historial y Wi-Fi."))
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton("OK",(d,i)->disconnect()).show();
+        });
         Alerts.controls(a,card);
         Button erase=a.ui.secondary(card,"");erase.setText(a.t("Apagar credenciais salvas","Forget credentials","Borrar credenciales"));
         erase.setOnClickListener(v->{
-            a.stopLocal();pause();a.state.setText(t("Sessão encerrada","Session closed","Sesión cerrada"));
+            a.stopLocal();disconnect();a.state.setText(t("Sessão encerrada","Session closed","Sesión cerrada"));
             synchronized(Vault.class){prefs.edit().clear().apply();}
             output.setText(a.vault.clear()?a.t("Credenciais removidas","Credentials removed","Credenciales eliminadas"):a.t("Falha ao apagar","Removal failed","Error al borrar"));
+        });
+    }
+    void disconnect(){
+        String old=pat;
+        if(a.vault.has("cloud"))try{old=new String(a.vault.load("cloud"),StandardCharsets.UTF_8);}catch(Exception ignored){}
+        final String ref=old;
+        pause();life.remembered=false;life.expired=false;OAuth.clear();
+        synchronized(Vault.class){
+            a.vault.remove("resume","cloud","last","selected","quick");
+            prefs.edit().remove("expired").remove("denied").remove("trace").remove("attempt").remove("route").remove("seen").remove("attemptAt").apply();
+        }
+        message(t("SmartThings desconectado neste celular","SmartThings disconnected on this phone","SmartThings desconectado en este móvil"));
+        if(OAuth.session(ref))executor.execute(()->{
+            try{OAuth.disconnect(ref);}catch(Exception e){a.runOnUiThread(()->message(t("Sessão local removida. Verifique o acesso na Samsung.","Local session removed. Review access at Samsung.","Sesión local eliminada. Revisa Samsung.")));}
         });
     }
     void pause(){
@@ -459,12 +493,12 @@ final class Panel {
         LinearLayout f=new LinearLayout(a);f.setOrientation(1);f.setPadding(32,0,32,0);
         EditText input=a.secret(f,"SmartThings PAT");
         CheckBox remember=new CheckBox(a);
-        remember.setChecked(a.vault.has("resume"));
+        remember.setChecked(a.vault.has("resume")||prefs.getBoolean("rememberChoice",false));
         remember.setText(a.t("Salvar no dispositivo","Save on device","Guardar en el dispositivo"));f.addView(remember);
         AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("SmartThings")
           .setMessage(a.t("Use o token pessoal da Samsung com leitura de dispositivos. Para solicitar atualização, a Samsung pode exigir também execução. Não use senha ou Token V3.","Use a personal device-read token. Sent only to SmartThings. No passwords or V3 tokens.","Usa un token personal de lectura. Solo se envía a SmartThings. No uses contraseña ni token V3."))
           .setView(f).setNegativeButton(android.R.string.cancel,null)
-          .setPositiveButton("OK",(d,i)->{String pat=input.getText().toString().trim();input.setText("");connect(pat,remember.isChecked());});
+          .setPositiveButton("OK",(d,i)->{String pat=input.getText().toString().trim();input.setText("");if(!pat.matches("[A-Za-z0-9._~-]{16,2048}")){message(t("Formato de token inválido","Invalid token format","Formato de token inválido"));return;}prefs.edit().putBoolean("rememberChoice",remember.isChecked()).apply();connect(pat,remember.isChecked());});
         if(a.vault.has("cloud"))b.setNeutralButton(a.t("Usar salvo","Use saved","Usar guardado"),(d,i)->connect(null,true));
         AlertDialog dialog=b.create();dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dialog.show();
     }
@@ -490,17 +524,14 @@ final class Panel {
                     String previous="";
                     if(a.vault.has("selected"))try{previous=a.vault.readObject("selected").getString("device");}catch(Exception ignored){}
                     int position=new ArrayList<>(devices.keySet()).indexOf(previous);
+                    if(devices.size()==1&&position>=0&&profiles.get(previous)!=null&&profiles.get(previous).cleaner()){
+                        choose(profiles.get(previous),token,save,id,true);return;
+                    }
                     new AlertDialog.Builder(a).setTitle("SmartThings")
                     .setSingleChoiceItems(devices.values().toArray(new String[0]),position,(dialog,n)->{
                         dialog.dismiss();
                         if(id!=epoch)return;
-                        bind(profiles.get(new ArrayList<>(devices.keySet()).get(n)),token,save);
-                        prefs.edit().remove("route").remove("api").remove("http").remove("attempt").remove("attemptAt").remove("seen").putBoolean("denied",false).putBoolean("paused",false).putBoolean("expired",false).apply();
-                        synchronized(Vault.class){a.vault.remove("resume","last","selected");if(!save)a.vault.remove("cloud");for(int j=0;j<4;j++)prefs.edit().remove("shown"+j).apply();}
-                        a.ui.select(0);
-                        if(profile.capabilities.contains("robotCleanerWaterLevel"))a.ui.water.setText(t("Água · declarada, controle bloqueado","Water · reported, controls locked","Agua · declarada, control bloqueado"));
-                        a.ui.capabilities.setText(t("Recursos declarados pelo SmartThings","Reported capabilities","Funciones declaradas")+"\n"+String.join(" · ",profile.capabilities));
-                        poll(id,token,profile.id,save,0);
+                        choose(profiles.get(new ArrayList<>(devices.keySet()).get(n)),token,save,id,false);
                     }).setOnCancelListener(d->pause()).show();});
             }catch(Exception e){ui(id,()->{if(e instanceof Cloud.Failure&&((Cloud.Failure)e).code==401){expired();return;}pause();message(error(e));});}
         });
@@ -515,6 +546,16 @@ final class Panel {
         return a.t("Falha de leitura","Read failed","Error de lectura");
     }
     void message(String text){output.setText(text);a.ui.feedback.setText(text);}
+    void choose(Profile chosen,String token,boolean save,int id,boolean same){
+                        bind(chosen,token,save);
+                        if(!same)prefs.edit().remove("route").remove("api").remove("http").remove("attempt").remove("attemptAt").remove("seen").remove("trace").apply();
+                        prefs.edit().putBoolean("denied",false).putBoolean("paused",false).putBoolean("expired",false).apply();
+                        synchronized(Vault.class){a.vault.remove("resume","last");if(!same)a.vault.remove("selected","quick");if(!save)a.vault.remove("cloud");for(int j=0;j<4;j++)prefs.edit().remove("shown"+j).apply();}
+                        a.ui.select(0);
+                        if(profile.capabilities.contains("robotCleanerWaterLevel"))a.ui.water.setText(t("Água · declarada, controle bloqueado","Water · reported, controls locked","Agua · declarada, control bloqueado"));
+                        a.ui.capabilities.setText(t("Recursos declarados pelo SmartThings","Reported capabilities","Funciones declaradas")+"\n"+String.join(" · ",profile.capabilities));
+                        poll(id,token,profile.id,save,0);
+    }
     void manual(){
         if(pending||!life.visible)return;
         if(active()&&!life.online){message(t("Aguardando internet","Waiting for internet","Esperando internet"));return;}
@@ -553,6 +594,10 @@ final class Panel {
                       ui(id,()->{
                           pending=false;baseline=null;
                           int code=e instanceof Cloud.Failure?((Cloud.Failure)e).code:0;
+                          if(e instanceof Cloud.Failure&&((Cloud.Failure)e).renewed){
+                              message(t("Acesso renovado. Consultando sem reenviar.","Access renewed. Reading only.","Acceso renovado. Solo lectura."));
+                              timer.postDelayed(()->poll(id,token,chosen.id,false,0),4000);return;
+                          }
                           if(code==401){expired();return;}
                           refreshResult="HTTP_"+code;String reason=code==403?t("Sem permissão de execução. A leitura continua.","Execution denied. Reading continues.","Sin permiso de ejecución. Continúa la lectura."):t("Pedido falhou · ","Request failed · ","Error de solicitud · ")+error(e);
                           message(reason);
@@ -597,6 +642,21 @@ final class Panel {
                 }
                 boolean stored=saved;
                 ui(id,()->{
+                    if(beforeAction!=null&&SystemClock.elapsedRealtime()>watchUntil+5000){
+                        trace(data.fetched+" "+watchingAction+" WINDOW_ENDED");beforeAction=null;lastEvidence="";
+                    }
+                    if(beforeAction!=null){
+                        followReads++;
+                        String result=data.evidence(beforeAction,submittedAt,watchingAction);
+                        trace(data.fetched+" "+watchingAction+" #"+followReads+" "+result+" health="+(healthResult==null?"-":healthResult.raw)+data.sample());
+                        lastEvidence=watchingAction+" · "+("CONSISTENT_REPORT".equals(result)?
+                            t("Movimento compatível na nuvem","Consistent motion report","Movimiento compatible"):
+                            "OTHER_REPORT".equals(result)?t("Outro movimento informado","Different motion reported","Otro movimiento"):
+                            t("Sem novo movimento na nuvem","No new motion report","Sin nuevo movimiento"));
+                        if(followReads>=4||SystemClock.elapsedRealtime()>=watchUntil||"CONSISTENT_REPORT".equals(result)){
+                            beforeAction=null;watchUntil=0;
+                        }
+                    }
                     if(beforeClean!=null){
                         afterCleanReads++;
                         cleanTelemetry=data.cleanEvidence(beforeClean,submittedAt);
@@ -613,7 +673,7 @@ final class Panel {
                     a.ui.update.setText(chosen.refreshable()&&(requested==0||SystemClock.elapsedRealtime()-requested>=60000)?t("Atualizar agora","Refresh now","Actualizar ahora"):t("Consultar servidor","Read server","Consultar servidor"));
                     int interval=Session.nextSeconds("OFFLINE".equals(healthCode),data.movement(data.fetched)==null,baseline!=null);
                     if(cm.isActiveNetworkMetered()&&baseline==null)interval=Math.max(interval,90);
-                    if(life.last<watchUntil&&"ONLINE".equals(healthCode))interval=15;
+                    if(life.last<watchUntil&&"ONLINE".equals(healthCode)&&beforeAction!=null&&!cm.isActiveNetworkMetered())interval=followReads==1?6:12;
                     final int next=reach.interval(interval);retryIn=next;
                     if("CHECKING".equals(healthCode)&&a.current==null&&a.scan.isEnabled()&&a.ui.pref.getBoolean("localSearch",true)&&life.last-lastScan>60000&&"WIFI_INTERNET".equals(a.wifi.network())){
                         lastScan=life.last;a.start();
@@ -625,6 +685,7 @@ final class Panel {
                         if(newer||SystemClock.elapsedRealtime()-requested>=60000)baseline=null;
                     }
                     if(!"ONLINE".equals(healthCode))msg=healthText()+" · "+t("nova consulta em ","retry in ","reintento en ")+next+" s";
+                    if(!lastEvidence.isEmpty()&&prefs.contains("attempt"))a.ui.result.setText(receipt()+"\n"+lastEvidence);
                     if(!stored)msg=t("Token não salvo","Token not saved","Token no guardado");
                     if(data.items.isEmpty())msg=t("Sem atributos reconhecidos","No known attributes","Sin atributos reconocidos");
                     message(msg);
