@@ -1,8 +1,16 @@
-# Wall-E Control · Beta 0.9
+# Wall-E Control · Beta 0.10
 
-[Baixar APK assinado](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.9-beta/Wall-E-0.9.apk) · [Registro dos testes físicos e diagnóstico](ANALISE.md) · [Versão 0.8](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.8-beta)
+[Baixar APK assinado](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.10-beta/Wall-E-0.10.apk) · [Registro dos testes físicos e diagnóstico](ANALISE.md) · [Versão 0.9](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.9-beta)
 
-Atualize sobre a Beta 0.8 sem desinstalar. Mesmo pacote dev.reviva.robot.beta, versão 9, mesmo certificado e cofre. Não há mudança de firmware ou de pareamento.
+Atualize sobre a Beta 0.9 sem desinstalar. Mesmo pacote dev.reviva.robot.beta, versão 10, mesmo certificado e cofre. Não há mudança de firmware ou de pareamento.
+
+## Comunicação na 0.10
+
+[Resultados físicos da 0.9, investigação de STOP e HOME, autorização e testes](COMUNICACAO.md)
+
+O APK não ativa o login OAuth sem registro e servidor. Use o acesso salvo enquanto válido. O app retoma o aspirador vinculado e separa datas de bateria e movimento. Use Desconectar SmartThings para sair sem remover as credenciais locais. O controle continua via SmartThings. Não repita comandos sem resposta. O teste local é apenas de leitura.
+
+346 verificações Java e teste de integração local do servidor passaram. A versão 0.10 aguarda teste físico. O servidor não foi implantado.
 
 ## Correção da 0.9
 
@@ -44,4 +52,4 @@ Session controla a retomada. Panel coordena as consultas. Profile, Reading e Act
 
 O fluxo manual de Actions executa build.sh com SDK 35 e gera uma chave de teste descartável. Não instale esse artefato sobre uma beta. A distribuição assinada usa chave externa ao repositório. Nesta entrega foram usados JDK 21, layoutlib do Android Studio com declarações auxiliares de compilação para Build.VERSION e JobService, D8, tools/pack.py e tools/Sign.java. Nenhuma dessas declarações é empacotada. tools/check.py verifica integridade e assinatura v2 e tools/update_check.py compara certificados e versão. Os testes Java usam as classes org.json executáveis do layoutlib. A execução local abrange Test, CloudTest, ReadingTest SessionTest TrialTest TelemetryTest e LocalTest. O fluxo manual padrão roda apenas Test.
 
-SHA-256 do APK 909082c1d4cae72c26c0f61b94ff7d867da731cd8a5c6b21f7533d3382da2915
+SHA-256 do APK 4c32b18cc60fbed287c4ea3e3de6d90ac598493cb7d084e051a15beaca7309d9

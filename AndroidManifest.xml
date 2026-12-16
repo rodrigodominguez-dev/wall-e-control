@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.reviva.robot.beta" android:versionCode="9" android:versionName="0.9">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.reviva.robot.beta" android:versionCode="10" android:versionName="0.10">
 <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -6,7 +6,7 @@
 <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-<application android:allowBackup="false" android:label="Wall-E Control 0.9" android:theme="@android:style/Theme.Material.NoActionBar">
+<application android:allowBackup="false" android:label="Wall-E Control 0.10" android:theme="@android:style/Theme.Material.NoActionBar">
 <activity android:name="dev.reviva.robot.Main" android:exported="true">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity>
