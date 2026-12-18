@@ -1,0 +1,7 @@
+data,hora_brasilia,aplicativo,versao,comando,http,resposta_api,observacao_fisica
+2026-12-15,20:01:13,Wall-E Control,0.5,STOP,200,ACCEPTED,sem_resposta
+2026-12-15,20:27:31,Wall-E Control,0.7,CLEAN,200,ACCEPTED,executado
+2026-12-15,20:29,POWERbot-E,,HOME,,,executado
+2026-12-15,20:50:49,Wall-E Control,0.9,CLEAN,,,executado
+2026-12-15,20:51:16,Wall-E Control,0.9,STOP,200,ACCEPTED,sem_resposta
+2026-12-15,20:51:37,Wall-E Control,0.9,HOME,200,ACCEPTED,sem_resposta

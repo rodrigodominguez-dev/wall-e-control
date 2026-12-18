@@ -1,55 +1,84 @@
-# Wall-E Control · Beta 0.10
+# Wall-E Control
 
-[Baixar APK assinado](https://github.com/rodrigodominguez-dev/wall-e-control/releases/download/v0.10-beta/Wall-E-0.10.apk) · [Registro dos testes físicos e diagnóstico](ANALISE.md) · [Versão 0.9](https://github.com/rodrigodominguez-dev/wall-e-control/releases/tag/v0.9-beta)
+**Interoperabilidade em IoT e confiabilidade de comandos em um robô aspirador**
 
-Atualize sobre a Beta 0.9 sem desinstalar. Mesmo pacote dev.reviva.robot.beta, versão 10, mesmo certificado e cofre. Não há mudança de firmware ou de pareamento.
+[Rodrigo Dominguez](https://github.com/rodrigodominguez-dev) · Análise e Desenvolvimento de Sistemas · Universidade Católica de Brasília (UCB)  
+Projeto independente de portfólio acadêmico · Android e Java · Engenharia reversa para interoperabilidade · Beta 0.10
 
-## Comunicação na 0.10
+[Estudo comparativo](ESTUDO.md) · [Dados de campo](ensaios.csv) · [Código Android](src) · [Testes](tests) · [Versões experimentais](https://github.com/rodrigodominguez-dev/wall-e-control/releases)
 
-[Resultados físicos da 0.9, investigação de STOP e HOME, autorização e testes](COMUNICACAO.md)
+## O que acontece depois que a API aceita um comando?
 
-O APK não ativa o login OAuth sem registro e servidor. Use o acesso salvo enquanto válido. O app retoma o aspirador vinculado e separa datas de bateria e movimento. Use Desconectar SmartThings para sair sem remover as credenciais locais. O controle continua via SmartThings. Não repita comandos sem resposta. O teste local é apenas de leitura.
+Em um ensaio com o Samsung POWERbot-E VR5000, o servidor aceitou um pedido de parada e o robô continuou andando. O projeto investiga como um aplicativo Android pode comunicar essa divergência ao usuário e evitar que ele confunda uma resposta da nuvem com a execução de uma tarefa.
 
-346 verificações Java e teste de integração local do servidor passaram. A versão 0.10 aguarda teste físico. O servidor não foi implantado.
+O protótipo registra separadamente a resposta HTTP, a data de cada leitura do SmartThings e o resultado observado pelo operador. Uma segunda frente investiga a comunicação na rede doméstica pelo protocolo B8 V3.
 
-## Correção da 0.9
+## Aplicativos analisados
 
-Se o SmartThings mantiver OFFLINE com a mesma data de mudança há pelo menos cinco minutos, aguarde duas consultas bem-sucedidas separadas por pelo menos dez segundos. Iniciar pode então oferecer uma tentativa presencial de CLEAN no perfil compatível. Confirme apenas perto do robô parado, em área livre. O comando pode atrasar ou falhar. Não repita. O app revalida identidade, perfil, estado e saúde antes de enviar. A data antiga não comprova que o serviço esteja errado. O modo de um toque continua exigindo ONLINE e dados recentes.
+| Objeto de estudo | Versão analisada | Questão investigada |
+|---|---|---|
+| [Samsung POWERbot-E](https://play.google.com/store/apps/details?id=com.midea.app.oem) | 2.2.1 | Como o aplicativo reconhece o equipamento, vincula a conta e consulta o estado? |
+| [Midea SmartHome](https://play.google.com/store/apps/details?id=com.midea.ai.overseas) | 3.21.0 | Quais elementos de configuração e transporte aparecem também no aplicativo da Samsung? |
 
-A descoberta também envia a consulta para o endereço de broadcast da sub-rede Wi-Fi privada em redes /16 a /30. Não há alteração de pareamento. A descoberta não substitui a autenticação local.
+As [fichas dos dois aplicativos](ESTUDO.md#amostras) identificam os APKs por pacote, versão, tamanho e SHA-256. O repositório distribui a implementação própria e os instrumentos de análise. Os aplicativos de terceiros permanecem com seus respectivos distribuidores.
 
-Em caso de HTTP 401, a 0.9 pausa as consultas e mantém a credencial criptografada para uma tentativa manual em Renovar acesso → Usar salvo. Se a versão anterior já apagou o token, insira um válido no próprio app.
+## Resultados no equipamento
 
-## Primeiro uso
+O estudo acompanhou um **VR05R5050WK/AZ** e um **Galaxy S25 Ultra**. Os registros abaixo resumem os ensaios do Wall-E Control de 15 de dezembro de 2026. Cada tentativa foi classificada pela observação do operador.
 
-1. Aguarde a identificação da rede e a retomada do SmartThings. Se o token tiver vencido, renove apenas no portal Samsung e insira no próprio aplicativo.
-2. Para o aspirador que já iniciou em modo automático no teste físico, abra Ajustes → SmartThings → Autorizar início com um toque. Confira o nome. Essa autorização é opcional, local e específica do dispositivo. Pode ser desativada no mesmo botão.
-3. Com o caminho livre, use Iniciar em Início ou Controle. A indicação Um toque exige perfil compatível, SmartThings online e informação recente de espera ou carga. O aplicativo refaz as consultas antes de enviar. Um toque pode movimentar o robô imediatamente. Com dados antigos, quando elegível, o botão abre a confirmação presencial. Com conexão incerta o aplicativo aguarda uma nova verificação.
-4. Após o teste, mantenha a tela aberta por cerca de um minuto. Registre o resultado físico em Controle → Registrar resultado do último comando. A aba Histórico mantém até 50 registros de envios deste celular. Os registros são locais, sem tokens nem IDs. Apagar credenciais também limpa o histórico. A 0.7 guardava apenas a última tentativa. Não há como reconstituir tentativas apagadas.
-5. Se houver divergência, use Ajustes → Compartilhar diagnóstico. Ele inclui até oito observações recentes de saúde da sessão, os horários de consulta e mudança informados pelo serviço, leituras de movimento após CLEAN e resultado do teste de rede local. Não publique credenciais.
+| Operação | Ensaios registrados | Resultado físico |
+|---|---|---|
+| Iniciar limpeza | 0.7 e 0.9 | O robô iniciou a limpeza nas duas tentativas. |
+| Parar | 0.5 e 0.9 | O robô continuou em movimento nas duas tentativas. |
+| Voltar à base | 0.9 | O operador não observou o retorno. |
 
-## Teste doméstico sem senha
+No POWERbot-E original, o retorno à base funcionou em outro momento. O ensaio não isolou qual transporte foi usado. A descoberta local identificou `robot_b8`, V3, subtipo 2 e TCP 6444. A autenticação local do equipamento continua pendente. A Beta 0.10 acrescenta diagnóstico e aguarda validação física.
 
-1. Conecte o Galaxy ao Wi-Fi doméstico do robô. Não acione o modo de pareamento.
-2. Abra Ajustes → Assistente Wi-Fi. Aguarde cerca de oito segundos. Se necessário toque em Localizar e testar conexão. A descoberta e o teste TCP não dependem de login.
-3. Confira a família, subtipo, resultado da porta e latência. TCP disponível confirma somente a conexão. O painel informa se ainda falta autenticação. O botão opcional Ver redes de configuração usa resultados recentes do Android, requer permissão de localização e pode não mostrar nenhuma rede após o pareamento.
-4. Em Ajustes use Compartilhar diagnóstico. O relatório omite endereço IP, nome de rede, MAC, identificador e credenciais.
-5. Somente com credenciais V3 autorizadas do aparelho, abra o teste no cartão correspondente. Confirme o IP no roteador, escolha a consulta e, opcionalmente, o monitoramento. Compare parado e em movimento pelo original. Não cole um token SmartThings.
+## Arquitetura
 
-## Teste opcional do app original sem internet
+```mermaid
+flowchart LR
+    A[Aplicativo Android] --> B[Controle de sessão e permissões]
+    B --> C[API SmartThings]
+    C --> D[Leituras por atributo]
+    D --> E[Histórico e diagnóstico]
+    F[Observação do operador] --> E
+    A --> G[Descoberta UDP]
+    G --> H[Teste TCP 6444]
+    H -. exige credenciais próprias .-> I[Leitura B8 experimental]
+```
 
-Somente se puder interromper a internet da casa sem afetar outras pessoas e serviços. Primeiro confirme que o app original consegue controlar o robô com internet. Feche o Wall-E Control para evitar outra sessão local. Desligue dados móveis e Bluetooth no Galaxy. Mantenha Wi-Fi e roteador ligados. Se houver entrada WAN Ethernet removível e identificada, desconecte apenas esse cabo brevemente. Não toque em fibra, energia, reset ou pareamento. Se não houver essa opção, pule o teste.
+- [Panel](src/Panel.java) coordena a reconexão e as consultas. [Trial](src/Trial.java) verifica perfil, estado e autorização antes do envio.
+- [Reading](src/Reading.java) avalia cada horário e identifica mudanças posteriores ao comando. [Journal](src/Journal.java) guarda a observação física.
+- [Protocol](src/Protocol.java) e [LocalStatus](src/LocalStatus.java) tratam a descoberta, a sessão experimental e a validação dos quadros B8.
+- [Vault](src/Vault.java) protege os dados salvos com AES-GCM e Android Keystore. O servidor [OAuth](broker.mjs) é um protótipo de laboratório, inativo no APK publicado.
 
-Confira que uma página nova não abre. Ao lado do robô e com a área livre, use uma ação segura no POWERbot-E e observe o efeito. Volte ao Assistente Wi-Fi → Teste offline do POWERbot-E e registre o resultado antes de restaurar a internet. Reconecte o cabo e restaure as configurações do telefone. Teste curto, sem repetições automáticas. Algumas interfaces Wi-Fi podem ficar instáveis sem internet.
+## Como reproduzir
 
-O indicador WIFI_UNVERIFIED significa ausência de validação do Android. Não comprova por si só que a internet foi removida de ambos. O relato é manual. Sucesso sem internet sugere um caminho local já autorizado. Falha pode decorrer de sessão, roteamento ou comportamento do módulo, sem concluir que não há LAN.
+Para conferir os resultados da tabela a partir do CSV, execute com Python 3.11 ou superior, na raiz do projeto.
 
-## Compilação
+```bash
+python verificar_ensaios.py
+```
 
+Para testar a descoberta com dados de laboratório, use um JDK 17 ou 21. O teste do servidor requer Node.js e usa um provedor local de teste. Nenhuma dessas etapas envia comandos ao aspirador.
 
+```bash
+javac --release 8 -encoding UTF-8 -d out/tests src/Protocol.java tests/Test.java
+java -cp out/tests dev.reviva.robot.Test
+node broker.test.mjs
+```
 
-Session controla a retomada. Panel coordena as consultas. Profile, Reading e Actions restringem operações. Monitor e Alerts tratam consultas e avisos opcionais. Vault protege credenciais. Protocol e Main tratam o teste local. Veja [análise e plano de validação](ANALISE.md).
+Para compilar o Android em Linux, configure `ANDROID_HOME`, SDK 35, Build Tools 35.0.0, JDK 17, Bash, zip e OpenSSL. Execute `bash build.sh`. O [fluxo manual do GitHub Actions](.github/workflows/android.yml) usa o mesmo script. A chave de teste é descartável e não atualiza as versões assinadas da série beta.
 
-O fluxo manual de Actions executa build.sh com SDK 35 e gera uma chave de teste descartável. Não instale esse artefato sobre uma beta. A distribuição assinada usa chave externa ao repositório. Nesta entrega foram usados JDK 21, layoutlib do Android Studio com declarações auxiliares de compilação para Build.VERSION e JobService, D8, tools/pack.py e tools/Sign.java. Nenhuma dessas declarações é empacotada. tools/check.py verifica integridade e assinatura v2 e tools/update_check.py compara certificados e versão. Os testes Java usam as classes org.json executáveis do layoutlib. A execução local abrange Test, CloudTest, ReadingTest SessionTest TrialTest TelemetryTest e LocalTest. O fluxo manual padrão roda apenas Test.
+A verificação local da Beta 0.10 somou **346 verificações Java** em oito classes, além do teste do servidor e da verificação do APK. Os comandos acima executam apenas um subconjunto. O [estudo](ESTUDO.md) detalha a cobertura e as limitações.
 
-SHA-256 do APK 4c32b18cc60fbed287c4ea3e3de6d90ac598493cb7d084e051a15beaca7309d9
+## Documentação e uso responsável
+
+- [Estudo de caso e referências](ESTUDO.md)
+- [Comunicação, autenticação e protocolo de teste da Beta 0.10](COMUNICACAO.md)
+- [Caderno técnico das versões anteriores](ANALISE.md)
+
+Use apenas equipamentos próprios ou autorizados. Não publique credenciais, arquivos de assinatura ou capturas de conta. O aplicativo é experimental. Mantenha supervisão presencial nos testes de movimento e não dependa da parada remota.
+
+Projeto pessoal desenvolvido com apoio de IA na programação e na documentação. O proprietário realizou os ensaios físicos. A menção à UCB identifica o curso do autor. O projeto não representa a universidade, a Samsung ou a Midea.
